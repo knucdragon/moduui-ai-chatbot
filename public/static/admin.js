@@ -163,6 +163,7 @@ async function data() {
       <div class="drop" id="mDrop"><span class="emoji">📥</span>불인정 내역 엑셀(XLSX)·CSV 올리기<div class="help">올리면 기존 명단을 새 파일로 바꿉니다<br>필수: 성명 · 닉네임 · 전화번호 · 불인정금액 / 권장: 불인정항목 · 사용일 · 불인정사유 · 근거조문</div></div>
       <input type="file" id="mFile" class="hidden" accept=".xlsx,.csv">
       <div class="row" style="margin-top:10px"><a class="btn gray sm" href="/api/admin/templates/disallowance.xlsx"><span class="emoji">⬇️</span>양식 내려받기</a></div>
+      <div id="mInfo"></div>
       <div class="row" style="margin-top:12px"><input id="mQ" class="input grow" placeholder="성명·닉네임으로 찾기"><button class="btn sm" id="mGo">찾기</button></div>
       <div class="list" id="mList" style="margin-top:8px"></div>
     </div>
@@ -199,6 +200,7 @@ async function data() {
     try {
       const r = await api("/api/admin/mentees/upload", { method: "POST", body: fd });
       let msg = `${r.people}명 · ${r.items}건 반영 완료`;
+      if (r.not_found && r.not_found.length) msg += ` — ${r.not_found.join("·")} 열을 찾지 못했습니다`;
       if (r.missing_auth && r.missing_auth.length) msg += ` — 닉네임·전화번호가 빠진 ${r.missing_auth.length}명(${r.missing_auth.slice(0, 5).join(", ")}${r.missing_auth.length > 5 ? " 등" : ""})은 접속할 수 없습니다`;
       toast(msg, 6000);
     } catch (e) { toast("올리기 실패: " + e.message, 5000); }
@@ -214,6 +216,20 @@ async function data() {
   $("#mGo").onclick = mSearch;
   $("#mQ").addEventListener("keydown", (e) => e.key === "Enter" && mSearch());
   mSearch();
+  importInfo();
+}
+
+async function importInfo() {
+  const r = await api("/api/admin/mentees/last-import");
+  if (!r.filename) return;
+  const cols = ["성명", "닉네임", "전화번호", "불인정항목", "불인정금액", "불인정사유", "근거조문"]
+    .map((k) => `<div class="row" style="margin-top:4px"><span class="muted" style="width:76px">${k}</span><span>${r.columns[k] ? `<b>${esc(r.columns[k])}</b> 열` : '<span class="chip red">못 찾음</span>'}</span></div>`).join("");
+  $("#mInfo").innerHTML = `
+    <div class="check" style="margin-top:12px"><span class="emoji">${r.missing_auth ? "⚠️" : "✅"}</span><div class="grow">
+      <b>최근 올린 파일</b> <span class="muted">${esc(r.filename)} · ${esc(r.at)}</span>
+      <div class="muted">${r.people}명 · ${r.items}건${r.missing_auth ? ` — <b style="color:var(--red)">닉네임·전화번호가 없는 ${r.missing_auth}명은 접속할 수 없습니다</b>` : ""}</div>
+      <div style="margin-top:6px">${cols}</div>
+    </div></div>`;
 }
 
 async function testCard() {

@@ -37,7 +37,7 @@ def won(n: int | None) -> str:
 COLS = {
     "name": ("성명", "이름", "도전자", "진출자", "대표자", "신청자"),
     "nickname": ("닉네임", "별명", "활동명", "팀명"),
-    "phone": ("전화번호", "휴대폰번호", "연락처", "휴대폰", "휴대전화", "핸드폰", "전화", "phone"),
+    "phone": ("전화번호", "휴대폰번호", "연락처", "휴대폰", "휴대전화", "핸드폰", "전화", "phone", "hp", "mobile"),
     "birth": ("생년월일", "생일", "birth"),
     "item": ("불인정항목", "항목", "사용내역", "내역", "품목", "사용처", "가맹점", "적요"),
     "used_on": ("사용일", "사용일자", "승인일", "일자", "날짜"),
@@ -48,16 +48,53 @@ COLS = {
 }
 
 
-def _map_headers(headers: list[str]) -> dict[str, int]:
+def _candidates(norm: list[str], keys: tuple[str, ...]) -> list[int]:
+    """머리글이 맞는 열 후보 — 정확히 같은 것 먼저, 그다음 포함하는 것."""
+    out: list[int] = []
+    for k in keys:
+        k = k.lower()
+        out += [i for i, h in enumerate(norm) if h == k and i not in out]
+    for k in keys:
+        k = k.lower()
+        out += [i for i, h in enumerate(norm) if k in h and i not in out]
+    return out
+
+
+def _values(rows: list[list[Any]], i: int) -> list[str]:
+    return [str(r[i]).strip() for r in rows if i < len(r) and r[i] not in (None, "")][:200]
+
+
+def _looks_like(field: str, vals: list[str]) -> bool:
+    """열 안의 값이 그 칸에 맞는지 — 성명 칸에 안내 메일 본문이 들어간 경우 등을 거름."""
+    if not vals:
+        return False
+    if field == "name":
+        ok = sum(1 for v in vals if "\n" not in v and len(v) <= 20)
+    elif field == "nickname":
+        ok = sum(1 for v in vals if "\n" not in v and len(v) <= 40)
+    elif field == "phone":
+        ok = sum(1 for v in vals if 9 <= len(normalize_phone(v)) <= 11 and normalize_phone(v).startswith("0"))
+    else:
+        return True
+    return ok >= len(vals) * 0.8
+
+
+def _map_headers(headers: list[str], rows: list[list[Any]] | None = None) -> dict[str, int]:
     norm = [re.sub(r"[\s()\[\]]", "", str(h or "")).lower() for h in headers]
     mapping: dict[str, int] = {}
     for field, keys in COLS.items():
-        for k in keys:
-            hit = next((i for i, h in enumerate(norm) if h == k.lower() and i not in mapping.values()), None)
-            if hit is None:
-                hit = next((i for i, h in enumerate(norm) if k.lower() in h and i not in mapping.values()), None)
-            if hit is not None:
-                mapping[field] = hit
+        for i in _candidates(norm, keys):
+            if i in mapping.values():
+                continue
+            if rows is not None and not _looks_like(field, _values(rows, i)):
+                continue
+            mapping[field] = i
+            break
+    # 전화번호 머리글이 달라도 값이 휴대폰 번호인 열이 있으면 씀
+    if rows is not None and "phone" not in mapping:
+        for i in range(len(headers)):
+            if i not in mapping.values() and _looks_like("phone", _values(rows, i)):
+                mapping["phone"] = i
                 break
     return mapping
 
@@ -124,10 +161,11 @@ def import_disallowances(filename: str, data: bytes, replace: bool = True) -> di
             header_idx = i
             break
     headers = [str(c or "") for c in rows[header_idx]]
-    m = _map_headers(headers)
-    missing = [f for f in ("name", "amount") if f not in m]
-    if missing:
-        raise ValueError("필수 열을 찾지 못함: 성명, 불인정금액 열이 있어야 함")
+    m = _map_headers(headers, rows[header_idx + 1 :])
+    if "name" not in m:
+        raise ValueError("성명 열을 찾지 못함 — 머리글이 '성명'이고 이름만 들어 있는 열이 있어야 함(안내 메일 본문 같은 긴 글이 든 열은 성명으로 쓰지 않음)")
+    if "amount" not in m:
+        raise ValueError("불인정금액 열을 찾지 못함")
 
     def cell(r: list[Any], field: str) -> Any:
         i = m.get(field)
@@ -176,12 +214,30 @@ def import_disallowances(filename: str, data: bytes, replace: bool = True) -> di
             st.set("mentees", TEST_ID, keep)
     st.batch_set("mentees", [(f"m{i + 1:04d}", people[k]) for i, k in enumerate(order)])
     missing_auth = [people[k]["name"] for k in order if not people[k]["nickname"] or not people[k]["phone"]]
+    labels = {"name": "성명", "nickname": "닉네임", "phone": "전화번호", "item": "불인정항목", "used_on": "사용일",
+              "amount": "불인정금액", "reason": "불인정사유", "basis": "근거조문", "note": "비고", "birth": "생년월일"}
+    columns = {labels[k]: headers[v] for k, v in m.items() if k in labels}
+    summary = {
+        "filename": filename,
+        "at": store.now_kst(),
+        "people": len(order),
+        "items": item_count,
+        "columns": columns,
+        "not_found": [labels[f] for f in ("nickname", "phone") if f not in m],
+        "missing_auth": len(missing_auth),
+    }
+    st.set("config", "last_import", summary)
     return {
         "people": len(order),
         "items": item_count,
-        "columns": {k: headers[v] for k, v in m.items()},
+        "columns": columns,
+        "not_found": summary["not_found"],
         "missing_auth": missing_auth,
     }
+
+
+def last_import() -> dict | None:
+    return store.store().get("config", "last_import")
 
 
 # ---------------------------------------------------------------- 조회·본인 확인

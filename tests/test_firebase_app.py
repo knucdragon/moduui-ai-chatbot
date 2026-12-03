@@ -344,3 +344,20 @@ async def test_search_returns_focused_excerpt():
     hits = await knowledge.search("유류비")
     assert all(len(h["내용"]) < 200 for h in hits)
     assert hits[0]["내용"].startswith("유류비")
+
+
+def test_roster_columns_checked_by_values():
+    # 안내 메일 본문 열이 이름 열보다 앞에 있고, 전화번호 머리글이 'HP'인 명단
+    csv_text = (
+        "번호,도전자 안내 메일,도전자명,닉네임,HP,불인정금액\n"
+        '1,"제목: [모두의 창업] 안내\n강경연 도전자님, 안녕하세요.",강경연,경연,010-1111-2222,448000\n'
+        '2,"제목: [모두의 창업] 안내\n강경우 도전자님, 안녕하세요.",강경우,경우,010-3333-4444,90000\n'
+    )
+    r = mentees.import_disallowances("m.csv", csv_text.encode())
+    assert r["columns"]["성명"] == "도전자명" and r["columns"]["전화번호"] == "HP"
+    assert r["missing_auth"] == [] and r["not_found"] == []
+    assert mentees.authenticate("강경연", "경연", "01011112222")
+    assert mentees.last_import()["people"] == 2
+    # 이름만 든 열이 없으면 엉뚱한 열을 성명으로 쓰지 않고 멈춤
+    with pytest.raises(ValueError):
+        mentees.import_disallowances("x.csv", '도전자 안내 메일,닉네임,불인정금액\n"제목: 안내\n본문",a,1000\n'.encode())

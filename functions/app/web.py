@@ -314,6 +314,11 @@ async def test_account_delete():
     return {"ok": True}
 
 
+@app.get("/api/admin/mentees/last-import", dependencies=[Depends(require_admin)])
+async def mentees_last_import():
+    return mentees.last_import() or {}
+
+
 @app.get("/api/admin/mentees", dependencies=[Depends(require_admin)])
 async def mentees_list(q: str = ""):
     return mentees.list_all(q)[:500]
