@@ -47,7 +47,7 @@ async def find_evidence(mentee_id: str) -> list[dict]:
         q = " ".join(x for x in (it.get("항목"), it.get("사유"), it.get("근거")) if x)
         if not q:
             continue
-        for hit in await knowledge.search(q, k=2):
+        for hit in await knowledge.search(q, k=2, focus_chars=900, focus_ratio=0.5):
             found.setdefault(hit["id"], {"id": hit["id"], "출처": hit["출처"], "내용": hit["내용"]})
     return list(found.values())[:8]
 
@@ -165,7 +165,7 @@ async def _generate(st: ConvState, instructions: str, next_input: list[dict]) ->
                 q = json.loads(c.get("arguments") or "{}").get("query", "")
             except json.JSONDecodeError:
                 q = ""
-            hits = await knowledge.search(str(q), k=4)
+            hits = await knowledge.search(str(q), k=4, focus_chars=900, focus_ratio=0.5)
             for h in hits:
                 st.seen[h["id"]] = {"id": h["id"], "출처": h["출처"], "내용": h["내용"]}
             out = {"found": bool(hits), "results": [{"id": h["id"], "출처": h["출처"], "내용": h["내용"]} for h in hits]}

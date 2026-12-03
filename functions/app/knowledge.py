@@ -338,7 +338,7 @@ def _cos(a: list[float], b: list[float]) -> float:
     return dot / (na * nb) if na and nb else 0.0
 
 
-async def search(query: str, k: int = 4) -> list[dict]:
+async def search(query: str, k: int = 4, focus_chars: int = 500, focus_ratio: float = 0.75) -> list[dict]:
     ensure_index()
     if not _index.ids or not query.strip():
         return []
@@ -355,21 +355,221 @@ async def search(query: str, k: int = 4) -> list[dict]:
             combined = [0.45 * combined[i] + 0.55 * ((cos[i] - cmin) / span) for i in range(len(cos))]
 
     order = sorted(range(len(combined)), key=lambda i: combined[i], reverse=True)
+    top = combined[order[0]] if order else 0.0
     results = []
     for i in order[:k]:
-        if combined[i] <= 0.05:
+        # 너무 약하게 걸린 조각(맨 위 결과의 30% 미만)은 빼서 관련 항목만 남김
+        if combined[i] <= 0.05 or (results and combined[i] < top * 0.3):
             continue
         d = _index.docs[i]
         results.append(
             {
                 "id": f"p{d['id']}",
                 "출처": source_label(d),
-                "내용": d["text"][:1400],
+                "내용": focus(d["text"], query, focus_chars, focus_ratio),
                 "점수": round(combined[i], 3),
             }
         )
     return results
 
+
+# ---------------------------------------------------------------- 관련 부분만 잘라 보이기
+# 조각(800자)에는 표의 여러 항목이 섞여 있으므로, 찾는 말이 든 항목과 그 아래 세부 줄만 보여 줌
+_PAGE_LINE = re.compile(r"^\s*[-–—]\s*\d{1,3}\s*[-–—]\s*$|^\s*\d{1,3}\s*$")
+_ITEM_START = re.compile(r"^\s*(?:[◦•●○■□▪◆◇▶▷]|제\s*\d+\s*조)")
+_SUB_LINE = re.compile(r"^\s*(?:[-–*※ㆍ·]|\d{1,2}[).]\s|\d{1,2}\)|[가-하][.)]\s|\(\d{1,2}\)|[①-⑳]|[a-z][.)]\s)")
+_ARTICLE = re.compile(r"^\s*제\s*\d+\s*조")
+_STOP = {"항목", "불인정", "가이드", "조문", "근거", "설명", "주세요", "인가요", "인지", "지원", "안내", "책자", "관련", "기준", "경우", "어떻게", "무엇", "되나요", "가능", "가능한가요"}
+_JOSA = ("으로", "에서", "까지", "부터", "은", "는", "이", "가", "을", "를", "도", "의", "에", "로", "와", "과")
+
+
+def _terms(query: str) -> list[str]:
+    out: list[str] = []
+    for w in re.findall(r"[0-9A-Za-z가-힣]+", query):
+        for j in _JOSA:
+            if len(w) > len(j) + 1 and w.endswith(j):
+                w = w[: -len(j)]
+                break
+        if len(w) >= 2 and w not in _STOP and w not in out:
+            out.append(w)
+    return out
+
+
+def _line_score(line: str, terms: list[str], weight: dict[str, float] | None = None) -> float:
+    flat = re.sub(r"\s", "", line)
+    sc = 0.0
+    for t in terms:
+        w = (weight or {}).get(t, 1.0)
+        if t in flat:
+            sc += w * (1.5 if flat.startswith(t) else 1.0)  # 항목 이름으로 시작하면 더 높게
+        elif len(t) >= 3:
+            bg = {t[i : i + 2] for i in range(len(t) - 1)}
+            hit = sum(1 for b in bg if b in flat) / len(bg)
+            if hit >= 0.5:
+                sc += 0.3 * hit
+    return sc
+
+
+def _is_heading(line: str) -> bool:
+    """'유류비', '복리', '후생비'처럼 표 첫 칸에 있는 짧은 항목 이름."""
+    flat = re.sub(r"\s", "", line)
+    return len(flat) <= 6 and not _SUB_LINE.match(line) and not re.search(r"[.。,]$", flat)
+
+
+_INLINE_ITEM = re.compile(r"^[^\s◦•●○▪]{1,10}(?:\s[^\s◦•●○▪]{1,6})?\s*[◦•●○▪]\s")  # '유류비 ◦ …'처럼 표 한 줄에 이름과 설명
+_QA_START = re.compile(r"^\s*(?:Q|질문)\s*\d*\s*[.:)]")
+# 번호 단계 — 숫자가 작을수록 상위 (제n조 > ① > 1. > 가. > 1) > 가) > -·※)
+_RANKS = [
+    (re.compile(r"^\s*제\s*\d+\s*조"), 0),
+    (re.compile(r"^\s*[①-⑳]"), 1),
+    (re.compile(r"^\s*\d{1,2}\.(?!\d)"), 2),
+    (re.compile(r"^\s*[가-하]\.\s"), 3),
+    (re.compile(r"^\s*(?:\d{1,2}\)|\(\d{1,2}\))"), 4),
+    (re.compile(r"^\s*(?:[가-하]\)|\([가-하]\))"), 5),
+    (re.compile(r"^\s*[-–*※ㆍ·]"), 6),
+]
+
+
+def _rank(line: str) -> int | None:
+    for rx, r in _RANKS:
+        if rx.match(line):
+            return r
+    return None
+
+
+def _starts_item(line: str) -> bool:
+    t = line.strip()
+    return bool(
+        _ITEM_START.match(line) or _INLINE_ITEM.match(line) or _QA_START.match(line)
+        or (t.endswith("?") and len(t) <= 80 and "·" not in t and ":" not in t)  # FAQ 질문
+    )
+
+
+def _block(lines: list[str], a: int, limit: int) -> tuple[int, int]:
+    """찾은 줄(a)이 속한 항목의 범위 — 위로는 항목 첫 줄·항목 이름까지, 아래로는 다음 항목 직전까지."""
+    s = a
+    size = len(lines[a])
+    ra = _rank(lines[a])
+    if not (_starts_item(lines[a]) or _is_heading(lines[a]) or (ra is not None and ra <= 5)):
+        # '-·※' 세부 줄이거나 줄바꿈으로 이어진 줄 → 위로 올라가 그 항목의 첫 줄을 찾음
+        i = a
+        while i > 0 and a - i < 8:
+            prev = lines[i - 1]
+            if _is_heading(prev) or size + len(prev) > limit * 0.75:
+                break
+            i -= 1
+            size += len(prev)
+            rp = _rank(prev)
+            if _starts_item(prev) or (rp is not None and rp <= 5) or (ra is None and rp == 6):
+                break
+        s = i
+    rs = _rank(lines[s])
+    k = 0  # '복리 / 후생비'처럼 위 칸에 따로 있는 항목 이름 붙이기
+    while s > 0 and k < 4 and _is_heading(lines[s - 1]):
+        s -= 1
+        k += 1
+        size += len(lines[s])
+
+    e = a
+    in_head = _is_heading(lines[a])  # 항목 이름 줄에서 찾았으면 그 아래 설명까지
+    long_para = len(lines[a]) >= 120  # 긴 문단(조문 등)은 아래 번호 줄만 붙임
+    while e + 1 < len(lines):
+        nxt = lines[e + 1]
+        if size + len(nxt) > limit:
+            break
+        if in_head:
+            in_head = _is_heading(nxt)
+        else:
+            if _starts_item(nxt) or _ARTICLE.match(nxt) or _is_heading(nxt):
+                break
+            rn = _rank(nxt)
+            if rs is not None and rn is not None and rn <= rs:  # 같은 단계의 다음 항목
+                break
+            if long_para and rn is None:
+                break
+        e += 1
+        size += len(nxt)
+    return s, e
+
+
+def _trim_line(line: str, terms: list[str], limit: int) -> str:
+    if len(line) <= limit:
+        return line
+    flat_pos = next((line.find(t) for t in terms if t in line), 0)
+    start = max(0, flat_pos - limit // 3)
+    cut = line[start : start + limit]
+    # 문장 경계에 맞춤
+    m = re.search(r"(?<=[.다함임])\s", cut[: limit // 3]) if start else None
+    if m:
+        cut = cut[m.end() :]
+    return ("…" if start else "") + cut.strip() + ("…" if start + limit < len(line) else "")
+
+
+def _lead(lines: list[str], s: int) -> int | None:
+    """'1.', '가.' 같은 목록 항목이면 그 위의 머리 문장('② 다음 각 호의 경우에는 …') 위치."""
+    rs = _rank(lines[s])
+    if rs is None or not 2 <= rs <= 5:
+        return None
+    for j in range(s - 1, max(-1, s - 8), -1):
+        rj = _rank(lines[j])
+        if rj is not None and rj < rs:
+            return j
+        if _starts_item(lines[j]) or _is_heading(lines[j]):
+            return None
+    return None
+
+
+def focus(text: str, query: str, limit: int = 500, ratio: float = 0.75) -> str:
+    """조각에서 질문과 관련된 항목만 잘라 냄. 관련 줄을 못 찾으면 앞부분을 보여 줌."""
+    lines = [ln.strip() for ln in text.split("\n") if ln.strip() and not _PAGE_LINE.match(ln)]
+    if not lines:
+        return text[:limit]
+    terms = _terms(query)
+    flats = [re.sub(r"\s", "", ln) for ln in lines]
+    weight = {}
+    for t in terms:
+        cnt = sum(1 for f in flats if t in f)
+        weight[t] = 1.0 / math.sqrt(cnt) if cnt else 1.0
+    scores = [_line_score(ln, terms, weight) for ln in lines] if terms else [0.0] * len(lines)
+    best = max(scores)
+    if best <= 0:
+        body = "\n".join(lines)
+        return body[:limit] + ("…" if len(body) > limit else "")
+
+    order = sorted(range(len(lines)), key=lambda i: (-scores[i], i))
+    spans: list[tuple[int, int]] = []
+    used = 0
+    for a in order[:6]:
+        if scores[a] < best * ratio or any(s0 <= a <= e0 for s0, e0 in spans):
+            continue
+        s0, e0 = _block(lines, a, limit - used if spans else limit)
+        size = sum(len(x) for x in lines[s0 : e0 + 1])
+        if spans and used + size > limit:
+            continue
+        spans.append((s0, e0))
+        used += size
+        if len(spans) == 3:
+            break
+    # 목록 항목이면 머리 문장도 붙임
+    for s0, e0 in list(spans):
+        j = _lead(lines, s0)
+        if j is not None and not any(a0 <= j <= b0 for a0, b0 in spans) and used + len(lines[j]) <= limit + 150:
+            spans.append((j, j))
+            used += len(lines[j])
+    spans.sort()
+    merged: list[list[int]] = []
+    for s0, e0 in spans:
+        if merged and s0 <= merged[-1][1] + 1:
+            merged[-1][1] = max(merged[-1][1], e0)
+        else:
+            merged.append([s0, e0])
+    parts = []
+    for s0, e0 in merged:
+        seg = lines[s0 : e0 + 1]
+        if len(seg) == 1:
+            seg = [_trim_line(seg[0], terms, limit)]
+        parts.append("\n".join(seg))
+    return "\n…\n".join(parts)
 
 def source_label(d: dict) -> str:
     name = re.sub(r"\.(pdf|hwpx|docx|xlsx|xlsm|csv|txt|md)$", "", d.get("filename", ""), flags=re.I)
