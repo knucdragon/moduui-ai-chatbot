@@ -170,7 +170,10 @@ def import_disallowances(filename: str, data: bytes, replace: bool = True) -> di
 
     st = store.store()
     if replace:
+        keep = st.get("mentees", TEST_ID)
         st.delete_all("mentees")
+        if keep:  # 시험용 계정은 명단을 바꿔도 남김
+            st.set("mentees", TEST_ID, keep)
     st.batch_set("mentees", [(f"m{i + 1:04d}", people[k]) for i, k in enumerate(order)])
     missing_auth = [people[k]["name"] for k in order if not people[k]["nickname"] or not people[k]["phone"]]
     return {
@@ -253,14 +256,16 @@ def list_all(q: str = "") -> list[dict]:
                 "items": len(items),
                 "total": won(sum(int(i.get("amount") or 0) for i in items)),
                 "missing_auth": not v.get("nickname") or not v.get("phone"),
+                "test": k == TEST_ID,
             }
         )
-    out.sort(key=lambda r: r["name"])
+    out.sort(key=lambda r: (not r["test"], r["name"]))
     return out
 
 
 def stats() -> dict:
-    people = store.store().all("mentees")
+    """실제 명단 통계 — 시험용 계정은 빼고 셈."""
+    people = [(k, v) for k, v in store.store().all("mentees") if k != TEST_ID]
     items = [i for _, v in people for i in (v.get("items") or [])]
     missing = sum(1 for _, v in people if not v.get("nickname") or not v.get("phone"))
     return {
@@ -269,3 +274,40 @@ def stats() -> dict:
         "total": won(sum(int(i.get("amount") or 0) for i in items)),
         "missing_auth": missing,
     }
+
+
+# ---------------------------------------------------------------- 시험용 도전자
+TEST_ID = "test"
+TEST_LOGIN = {"name": "홍길동", "nickname": "테스트", "phone": "01000000000"}
+TEST_ITEMS = [
+    {"item": "노트북 구입(○○전자몰)", "used_on": "2026-10-18", "amount": 1890000,
+     "reason": "자산성 물품 구입", "basis": "지원 안내 책자 — 자산성 물품", "note": "가상 시험용 내역"},
+    {"item": "○○주점 회식", "used_on": "2026-10-25", "amount": 320000,
+     "reason": "클린카드 제한업종(유흥주점) 결제", "basis": "지원 안내 책자 — 클린카드 제한업종", "note": "가상 시험용 내역"},
+    {"item": "온라인 광고비", "used_on": "2026-11-07", "amount": 150000,
+     "reason": "지출 증빙(세금계산서·거래명세서) 미제출", "basis": "지원 안내 책자 — 창업활동자금 증빙", "note": "가상 시험용 내역"},
+]
+
+
+def is_test(mentee_id: str | None) -> bool:
+    return str(mentee_id or "") == TEST_ID
+
+
+def get_test_account() -> dict:
+    """시험용 계정 상태와 접속 정보."""
+    d = store.store().get("mentees", TEST_ID)
+    login = {**TEST_LOGIN, "phone": "010-0000-0000"}
+    if not d:
+        return {"exists": False, **login}
+    items = d.get("items") or []
+    return {"exists": True, **login, "items": len(items), "total": won(sum(int(i.get("amount") or 0) for i in items))}
+
+
+def create_test_account() -> dict:
+    """시험용 도전자(가상 불인정 3건)를 만들거나 처음 상태로 되돌림."""
+    store.store().set("mentees", TEST_ID, {**TEST_LOGIN, "birth": "", "items": [dict(i) for i in TEST_ITEMS], "test": True})
+    return get_test_account()
+
+
+def delete_test_account() -> None:
+    store.store().delete("mentees", TEST_ID)

@@ -165,7 +165,9 @@ async function data() {
       <div class="row" style="margin-top:10px"><a class="btn gray sm" href="/api/admin/templates/disallowance.xlsx"><span class="emoji">⬇️</span>양식 내려받기</a></div>
       <div class="row" style="margin-top:12px"><input id="mQ" class="input grow" placeholder="성명·닉네임으로 찾기"><button class="btn sm" id="mGo">찾기</button></div>
       <div class="list" id="mList" style="margin-top:8px"></div>
-    </div>`;
+    </div>
+    <div class="card" id="testCard"></div>`;
+  testCard();
 
   setupDrop($("#kbDrop"), $("#kbFile"), async (files) => {
     const fd = new FormData();
@@ -205,13 +207,40 @@ async function data() {
   const mSearch = async () => {
     const rows = await api(`/api/admin/mentees?q=${encodeURIComponent($("#mQ").value)}`);
     $("#mList").innerHTML = rows.length
-      ? rows.map((r) => `<div class="item click row" data-id="${r.id}"><div class="grow"><div class="title">${esc(r.name)} <span class="muted">${esc(r.nickname || "닉네임 없음")}</span></div><div class="meta">${esc(r.phone || "전화번호 없음")} · ${r.items}건 ${r.missing_auth ? '<span class="chip red">접속 불가</span>' : ""}</div></div><b>${esc(r.total)}</b></div>`).join("")
+      ? rows.map((r) => `<div class="item click row" data-id="${r.id}"><div class="grow"><div class="title">${esc(r.name)} <span class="muted">${esc(r.nickname || "닉네임 없음")}</span> ${r.test ? '<span class="chip orange">테스트</span>' : ""}</div><div class="meta">${esc(r.phone || "전화번호 없음")} · ${r.items}건 ${r.missing_auth ? '<span class="chip red">접속 불가</span>' : ""}</div></div><b>${esc(r.total)}</b></div>`).join("")
       : '<div class="muted">해당 도전자 없음</div>';
     $("#mList").querySelectorAll("[data-id]").forEach((el) => (el.onclick = () => openMentee(el.dataset.id)));
   };
   $("#mGo").onclick = mSearch;
   $("#mQ").addEventListener("keydown", (e) => e.key === "Enter" && mSearch());
-  if (m.people) mSearch();
+  mSearch();
+}
+
+async function testCard() {
+  const t = await api("/api/admin/test-account");
+  const chatUrl = location.origin + "/";
+  const field = (label, v) => `<div class="row" style="margin-top:6px"><span class="muted" style="width:64px">${label}</span><input class="input grow" readonly value="${esc(v)}"><button class="btn gray sm copy" data-v="${esc(v)}">복사</button></div>`;
+  $("#testCard").innerHTML = `
+    <h2><span class="emoji">🧪</span>테스트 도전자 <span class="right">${t.exists ? '<span class="chip green">사용 가능</span>' : '<span class="chip">없음</span>'}</span></h2>
+    <p class="muted" style="margin-top:0">가상 불인정 3건(노트북·유흥주점·증빙 미제출)이 들어 있는 시험용 계정입니다. 명단을 새로 올려도 지워지지 않고, 오늘 접속·질문 수에는 세지 않습니다.</p>
+    ${field("성명", t.name)}${field("닉네임", t.nickname)}${field("전화번호", t.phone)}
+    <div class="row wrap-row" style="margin-top:12px">
+      ${t.exists
+        ? `<a class="btn sm" href="${esc(chatUrl)}" target="_blank" rel="noopener"><span class="emoji">💬</span>도전자 화면 열기</a>
+           <button class="btn gray sm" id="tReset">처음 내역으로 되돌리기</button>
+           <button class="btn red sm" id="tDel">테스트 계정 지우기</button>`
+        : `<button class="btn sm" id="tMake"><span class="emoji">🧪</span>테스트 계정 만들기</button>`}
+    </div>`;
+  bindCopy();
+  const make = async () => { await api("/api/admin/test-account", { method: "POST" }); toast("테스트 계정을 준비했습니다"); data(); };
+  if ($("#tMake")) $("#tMake").onclick = make;
+  if ($("#tReset")) $("#tReset").onclick = make;
+  if ($("#tDel")) $("#tDel").onclick = async () => {
+    if (!confirm("테스트 계정을 지울까요? 상담 기록은 남습니다.")) return;
+    await api("/api/admin/test-account", { method: "DELETE" });
+    toast("테스트 계정을 지웠습니다");
+    data();
+  };
 }
 
 function setupDrop(drop, input, onFiles) {
@@ -238,7 +267,7 @@ async function convs() {
       ? rows.map((r) => `
         <div class="item click" data-id="${r.id}">
           <div class="title">${esc(r.name || "-")} <span class="muted">${esc(r.nickname || "")}</span>
-            <span class="chip blue">질문 ${r.turns}</span> ${r.unanswered ? `<span class="chip red">답변 못함 ${r.unanswered}</span>` : ""}</div>
+            ${r.test ? '<span class="chip orange">테스트</span> ' : ""}<span class="chip blue">질문 ${r.turns}</span> ${r.unanswered ? `<span class="chip red">답변 못함 ${r.unanswered}</span>` : ""}</div>
           <div class="meta">${esc(r.last_at)}</div>
           <div class="summary">${esc(r.first_question)}</div>
         </div>`).join("")
@@ -280,7 +309,7 @@ async function unans() {
   view.innerHTML = `<div class="card">
     <p class="muted" style="margin-top:0">자주 나오는 질문은 가이드·FAQ에 보완하거나, 설정의 '담당자 공지'에 답을 적어 두면 AI가 근거로 인용합니다.</p>
     <div class="list">${rows.length
-      ? rows.map((r) => `<div class="item click" data-id="${r.conv_id}"><div class="title">${esc(r.question)}</div><div class="meta">${esc(r.at)} · ${esc(r.name || "-")}(${esc(r.nickname || "")})</div></div>`).join("")
+      ? rows.map((r) => `<div class="item click" data-id="${r.conv_id}"><div class="title">${esc(r.question)}</div><div class="meta">${esc(r.at)} · ${esc(r.name || "-")}(${esc(r.nickname || "")}) ${r.test ? '<span class="chip orange">테스트</span>' : ""}</div></div>`).join("")
       : '<div class="empty"><span class="emoji">🎉</span>답변 못한 질문이 없습니다</div>'}</div></div>`;
   view.querySelectorAll("[data-id]").forEach((el) => (el.onclick = () => openConv(el.dataset.id)));
 }

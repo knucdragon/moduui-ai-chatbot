@@ -93,7 +93,8 @@ async def auth(payload: dict, request: Request):
         await asyncio.sleep(0.8)
         raise HTTPException(401, "입력하신 성명·닉네임·전화번호가 명단과 일치하지 않습니다. 세 가지를 다시 확인해 주세요.")
 
-    store.store().increment("stats", today, "logins")
+    if not mentees.is_test(m["id"]):  # 시험용 계정 접속은 운영 통계에서 뺌
+        store.store().increment("stats", today, "logins")
     conv_id = chat.start_conversation(m["id"], ip)
     sess = read_session(request)
     sess.update({"m": m["id"], "c": conv_id, "ut": int(now)})
@@ -126,6 +127,7 @@ async def me(user: dict = Depends(current_user)):
     d = mentees.get_disallowance(user["m"])
     s = store.settings_all()
     return {
+        "test": mentees.is_test(user["m"]),
         "name": d["성함"],
         "nickname": d["닉네임"],
         "count": d["불인정_건수"],
@@ -206,7 +208,7 @@ def _unanswered(limit: int = 300) -> list[dict]:
         msgs = _loads(r.get("messages_json", "[]"))
         for i, msg in enumerate(msgs):
             if msg.get("role") == "ai" and msg.get("answer", {}).get("needs_staff") and i > 0:
-                out.append({"conv_id": cid, "name": names[mid][0], "nickname": names[mid][1], "question": msgs[i - 1].get("text", ""), "at": msg.get("at", "")})
+                out.append({"conv_id": cid, "name": names[mid][0], "nickname": names[mid][1], "test": mentees.is_test(mid), "question": msgs[i - 1].get("text", ""), "at": msg.get("at", "")})
     out.sort(key=lambda x: x["at"], reverse=True)
     return out[:limit]
 
@@ -293,6 +295,25 @@ async def mentees_upload(file: UploadFile = File(...), replace: str = Form("1"))
     return {"ok": True, **res}
 
 
+@app.get("/api/admin/test-account", dependencies=[Depends(require_admin)])
+async def test_account_get():
+    return mentees.get_test_account()
+
+
+@app.post("/api/admin/test-account", dependencies=[Depends(require_admin)])
+async def test_account_create():
+    res = mentees.create_test_account()
+    chat._states.clear()
+    return {"ok": True, **res}
+
+
+@app.delete("/api/admin/test-account", dependencies=[Depends(require_admin)])
+async def test_account_delete():
+    mentees.delete_test_account()
+    chat._states.clear()
+    return {"ok": True}
+
+
 @app.get("/api/admin/mentees", dependencies=[Depends(require_admin)])
 async def mentees_list(q: str = ""):
     return mentees.list_all(q)[:500]
@@ -352,6 +373,7 @@ async def conversations(limit: int = 100, q: str = ""):
                 "unanswered": r.get("unanswered", 0),
                 "name": names[mid][0],
                 "nickname": names[mid][1],
+                "test": mentees.is_test(mid),
                 "first_question": next((m["text"] for m in msgs if m.get("role") == "user"), ""),
             }
         )

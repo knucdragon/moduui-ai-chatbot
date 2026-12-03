@@ -220,3 +220,33 @@ def test_bridge_survives_fork():
         os._exit(0 if resp.status_code == 200 else 1)
     _, status = os.waitpid(pid, 0)
     assert os.WEXITSTATUS(status) == 0 and not os.WIFSIGNALED(status)
+
+
+def test_test_account(monkeypatch):
+    async def fake(payload):
+        return _answer(kind="일반", intro="안녕하세요!")
+
+    monkeypatch.setattr(openai_api, "create_response", fake)
+    c = TestClient(web.app)
+    assert c.post("/api/admin/login", json={"password": "pw-initial"}).status_code == 200
+    assert c.get("/api/admin/test-account").json()["exists"] is False
+    t = c.post("/api/admin/test-account").json()
+    assert t["exists"] and t["items"] == 3 and t["total"] == "2,360,000원"
+    # 실제 명단을 새로 올려도 시험용 계정은 남고, 통계에는 세지 않음
+    mentees.import_disallowances("l.csv", SAMPLE_DISALLOW_CSV)
+    assert mentees.stats()["people"] == 3
+    rows = c.get("/api/admin/mentees").json()
+    assert rows[0]["test"] and rows[0]["name"] == "홍길동" and len(rows) == 4
+    # 도전자 화면에서 접속·질문
+    r = c.post("/api/auth", json={"name": "홍길동", "nickname": "테스트", "phone": "010-0000-0000"})
+    assert r.status_code == 200
+    me = c.get("/api/me").json()
+    assert me["test"] and me["count"] == 3 and me["total"] == "2,360,000원"
+    assert c.post("/api/chat", json={"message": "안녕"}).json()["answer"]["intro"] == "안녕하세요!"
+    ov = c.get("/api/admin/overview").json()
+    assert ov["logins_today"] == 0 and ov["questions_today"] == 0 and ov["mentees"]["people"] == 3
+    assert c.get("/api/admin/conversations").json()[0]["test"] is True
+    # 지우면 접속 중이던 세션도 끊김
+    assert c.delete("/api/admin/test-account").json()["ok"]
+    assert c.get("/api/me").status_code == 401
+    assert mentees.stats()["people"] == 3

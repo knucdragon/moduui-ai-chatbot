@@ -235,5 +235,6 @@ async def ask(conv_id: str, mentee_id: str, message: str, ip: str) -> dict:
         },
         merge=True,
     )
-    store.store().increment("stats", store.today_kst(), "questions")
+    if not mentees.is_test(mentee_id):  # 시험용 계정 질문은 운영 통계에서 뺌
+        store.store().increment("stats", store.today_kst(), "questions")
     return answer

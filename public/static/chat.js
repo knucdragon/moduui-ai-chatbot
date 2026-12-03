@@ -71,7 +71,7 @@ async function startChat() {
   const me = await api("/api/me");
   $("#authView").classList.add("hidden");
   $("#chatView").classList.remove("hidden");
-  $("#who").textContent = `${me.name}(${me.nickname}) 님`;
+  $("#who").textContent = `${me.name}(${me.nickname}) 님${me.test ? " · 테스트 계정" : ""}`;
   cfg.contact = me.contact;
 
   const items = me.items
