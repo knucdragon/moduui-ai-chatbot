@@ -1,0 +1,52 @@
+name: Firebase 배포
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: 자동 시험
+        run: |
+          pip install -q -r functions/requirements.txt pytest pytest-asyncio
+          python -m pytest -q
+
+      - name: Google 인증(비밀 키 없이 Workload Identity)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.DEPLOY_SA }}
+          create_credentials_file: true
+
+      - name: 함수 의존성 설치
+        working-directory: functions
+        run: |
+          python -m venv venv
+          venv/bin/pip install -q -r requirements.txt
+
+      - name: 처음 관리자 비밀번호
+        run: echo "ADMIN_PASSWORD=${{ secrets.ADMIN_PASSWORD }}" > functions/.env
+
+      - name: Firebase 배포(화면·서버·DB 규칙)
+        run: npx -y firebase-tools@latest deploy --project "${{ secrets.FIREBASE_PROJECT }}" --only hosting,functions,firestore --force --non-interactive

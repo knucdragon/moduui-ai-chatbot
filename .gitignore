@@ -1,0 +1,6 @@
+functions/venv/
+functions/.env
+__pycache__/
+data/
+.firebase/
+*.log

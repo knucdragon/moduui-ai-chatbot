@@ -1,0 +1,462 @@
+"""불인정 안내 AI 챗봇 API — 도전자 상담과 관리자 기능.
+
+Firebase Hosting은 함수로 넘기는 요청에 '__session' 쿠키 하나만 전달하므로,
+도전자·관리자 로그인 정보를 모두 이 쿠키 하나에 서명해서 담음.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import io
+import json
+import logging
+import secrets as pysecrets
+import time
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
+
+from . import chat, knowledge, mentees, openai_api, store
+from .config import ROOT_DIR, settings
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("web")
+
+COOKIE = "__session"
+ADMIN_HOURS = 14 * 24
+app = FastAPI(title="불인정 안내 AI 챗봇")
+
+
+@app.middleware("http")
+async def no_cache(request: Request, call_next):
+    resp = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        resp.headers["Cache-Control"] = "private, no-store"
+    return resp
+
+
+# ====================================================================== 세션
+def _signer() -> URLSafeTimedSerializer:
+    sec = store.secrets_all().get("session_secret")
+    if not sec:
+        sec = pysecrets.token_urlsafe(32)
+        store.secrets_update({"session_secret": sec})
+    return URLSafeTimedSerializer(sec, salt="session")
+
+
+def read_session(request: Request) -> dict:
+    try:
+        data = _signer().loads(request.cookies.get(COOKIE, ""), max_age=ADMIN_HOURS * 3600)
+        return data if isinstance(data, dict) else {}
+    except (BadSignature, SignatureExpired):
+        return {}
+
+
+def write_session(resp: Response, data: dict, request: Request) -> None:
+    secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "") == "https"
+    if not data:
+        resp.delete_cookie(COOKIE, path="/")
+        return
+    resp.set_cookie(COOKIE, _signer().dumps(data), max_age=ADMIN_HOURS * 3600, httponly=True, samesite="lax", secure=secure, path="/")
+
+
+def _ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "")
+    return (fwd.split(",")[0].strip() if fwd else "") or (request.client.host if request.client else "")
+
+
+# ====================================================================== 도전자
+def _ip_key(ip: str) -> str:
+    return hashlib.sha256(ip.encode()).hexdigest()[:32]
+
+
+@app.post("/api/auth")
+async def auth(payload: dict, request: Request):
+    if not store.setting("chatbot_enabled"):
+        raise HTTPException(503, "지금은 AI 상담을 운영하지 않습니다.")
+    ip = _ip(request)
+    key = _ip_key(ip)
+    now = time.time()
+    rec = store.store().get("auth_fail", key) or {}
+    recent = [t for t in rec.get("times", []) if now - t < 600]
+    if len(recent) >= settings.auth_fail_limit:
+        raise HTTPException(429, "입력이 여러 번 맞지 않아 10분 동안 확인을 멈춥니다. 잠시 후 다시 시도해 주세요.")
+
+    name, nick, phone = (str(payload.get(k, "")) for k in ("name", "nickname", "phone"))
+    m = mentees.authenticate(name, nick, phone)
+    today = store.today_kst()
+    if not m:
+        store.store().set("auth_fail", key, {"times": (recent + [now])[-20:]})
+        store.store().increment("stats", today, "auth_fail")
+        await asyncio.sleep(0.8)
+        raise HTTPException(401, "입력하신 성명·닉네임·전화번호가 명단과 일치하지 않습니다. 세 가지를 다시 확인해 주세요.")
+
+    store.store().increment("stats", today, "logins")
+    conv_id = chat.start_conversation(m["id"], ip)
+    sess = read_session(request)
+    sess.update({"m": m["id"], "c": conv_id, "ut": int(now)})
+    resp = JSONResponse({"ok": True})
+    write_session(resp, sess, request)
+    return resp
+
+
+def current_user(request: Request) -> dict:
+    s = read_session(request)
+    if not s.get("m") or time.time() - float(s.get("ut", 0)) > settings.session_hours * 3600:
+        raise HTTPException(401, "본인 확인이 필요합니다.")
+    if not mentees.get_mentee(s["m"]):
+        raise HTTPException(401, "본인 확인이 필요합니다.")  # 명단이 바뀐 경우
+    return s
+
+
+@app.post("/api/logout")
+async def user_logout(request: Request):
+    s = read_session(request)
+    for k in ("m", "c", "ut"):
+        s.pop(k, None)
+    resp = JSONResponse({"ok": True})
+    write_session(resp, s, request)
+    return resp
+
+
+@app.get("/api/me")
+async def me(user: dict = Depends(current_user)):
+    d = mentees.get_disallowance(user["m"])
+    s = store.settings_all()
+    return {
+        "name": d["성함"],
+        "nickname": d["닉네임"],
+        "count": d["불인정_건수"],
+        "total": d["불인정_합계"],
+        "items": d["내역"],
+        "welcome": s["welcome"],
+        "contact": s["contact"],
+        "history": chat.history(user["c"]),
+    }
+
+
+@app.post("/api/chat")
+async def chat_api(payload: dict, request: Request, user: dict = Depends(current_user)):
+    try:
+        answer = await chat.ask(user["c"], user["m"], str(payload.get("message", "")), _ip(request))
+    except chat.ChatError as e:
+        raise HTTPException(e.status, str(e))
+    return {"answer": answer}
+
+
+@app.get("/api/public-config")
+async def public_config():
+    s = store.settings_all()
+    return {"org_name": s["org_name"], "program_name": s["program_name"], "enabled": s["chatbot_enabled"], "contact": s["contact"]}
+
+
+# ====================================================================== 관리자 인증
+def _hash_pw(pw: str, salt: str) -> str:
+    return hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 200_000).hex()
+
+
+def _check_admin_password(pw: str) -> bool:
+    sec = store.secrets_all()
+    if sec.get("admin_pw_hash") and sec.get("admin_pw_salt"):
+        return hmac.compare_digest(_hash_pw(pw, sec["admin_pw_salt"]), sec["admin_pw_hash"])
+    init = settings.initial_admin_password
+    return bool(init) and hmac.compare_digest(pw, init)
+
+
+def require_admin(request: Request) -> bool:
+    s = read_session(request)
+    if not s.get("a") or time.time() - float(s.get("at", 0)) > ADMIN_HOURS * 3600:
+        raise HTTPException(401, "로그인 필요")
+    return True
+
+
+@app.post("/api/admin/login")
+async def admin_login(payload: dict, request: Request):
+    if not _check_admin_password(str(payload.get("password", ""))):
+        await asyncio.sleep(1)
+        raise HTTPException(401, "비밀번호가 맞지 않음")
+    s = read_session(request)
+    s.update({"a": 1, "at": int(time.time())})
+    resp = JSONResponse({"ok": True})
+    write_session(resp, s, request)
+    return resp
+
+
+@app.post("/api/admin/logout")
+async def admin_logout(request: Request):
+    s = read_session(request)
+    s.pop("a", None)
+    s.pop("at", None)
+    resp = JSONResponse({"ok": True})
+    write_session(resp, s, request)
+    return resp
+
+
+# ====================================================================== 관리 — 현황
+def _unanswered(limit: int = 300) -> list[dict]:
+    out = []
+    names = {}
+    for cid, r in store.store().where_gt("conversations", "unanswered", 0):
+        mid = r.get("mentee_id")
+        if mid not in names:
+            m = mentees.get_mentee(mid) or {}
+            names[mid] = (m.get("name", ""), m.get("nickname", ""))
+        msgs = _loads(r.get("messages_json", "[]"))
+        for i, msg in enumerate(msgs):
+            if msg.get("role") == "ai" and msg.get("answer", {}).get("needs_staff") and i > 0:
+                out.append({"conv_id": cid, "name": names[mid][0], "nickname": names[mid][1], "question": msgs[i - 1].get("text", ""), "at": msg.get("at", "")})
+    out.sort(key=lambda x: x["at"], reverse=True)
+    return out[:limit]
+
+
+def _loads(s: str) -> list:
+    try:
+        return json.loads(s or "[]")
+    except ValueError:
+        return []
+
+
+@app.get("/api/admin/overview", dependencies=[Depends(require_admin)])
+async def overview():
+    st = store.store().get("stats", store.today_kst()) or {}
+    return {
+        "today": store.today_kst(),
+        "logins_today": st.get("logins", 0),
+        "auth_fail_today": st.get("auth_fail", 0),
+        "questions_today": st.get("questions", 0),
+        "unanswered": len(_unanswered()),
+        "kb_docs": len(knowledge.list_docs()),
+        "mentees": mentees.stats(),
+        "chatbot_enabled": store.setting("chatbot_enabled"),
+    }
+
+
+@app.get("/api/admin/doctor", dependencies=[Depends(require_admin)])
+async def doctor():
+    checks = []
+
+    def add(name: str, ok: bool, detail: str = "") -> None:
+        checks.append({"name": name, "ok": ok, "detail": detail})
+
+    key = await openai_api.check_key()
+    add("OpenAI API 키·모델", key["ok"], key["detail"])
+    changed = bool(store.secrets_all().get("admin_pw_hash"))
+    add("관리자 비밀번호 변경", changed, "설정에서 처음 받은 비밀번호를 바꿔 주세요" if not changed else "")
+    docs = knowledge.list_docs()
+    add("가이드 자료", bool(docs), f"{len(docs)}개 파일" if docs else "자료 탭에서 가이드를 올려 주세요")
+    stt = mentees.stats()
+    add("불인정 내역 명단", stt["people"] > 0, f"{stt['people']}명 · {stt['items']}건 · {stt['total']}")
+    if stt["people"]:
+        add("본인 확인 정보", stt["missing_auth"] == 0, "모두 갖춤" if not stt["missing_auth"] else f"닉네임·전화번호가 빠진 {stt['missing_auth']}명은 접속 불가")
+    return checks
+
+
+# ====================================================================== 관리 — 자료
+@app.get("/api/admin/kb", dependencies=[Depends(require_admin)])
+async def kb_list():
+    return knowledge.list_docs()
+
+
+@app.post("/api/admin/kb/upload", dependencies=[Depends(require_admin)])
+async def kb_upload(files: list[UploadFile] = File(...)):
+    results = []
+    for f in files:
+        data = await f.read()
+        try:
+            results.append({"ok": True, **(await knowledge.ingest(f.filename or "파일", data))})
+        except Exception as e:  # noqa: BLE001
+            results.append({"ok": False, "filename": f.filename, "error": str(e)})
+    return results
+
+
+@app.delete("/api/admin/kb/{doc_id}", dependencies=[Depends(require_admin)])
+async def kb_delete(doc_id: str):
+    knowledge.delete_doc(doc_id)
+    return {"ok": True}
+
+
+@app.post("/api/admin/kb/search", dependencies=[Depends(require_admin)])
+async def kb_search(payload: dict):
+    return await knowledge.search(str(payload.get("query", "")), k=5)
+
+
+@app.post("/api/admin/mentees/upload", dependencies=[Depends(require_admin)])
+async def mentees_upload(file: UploadFile = File(...), replace: str = Form("1")):
+    data = await file.read()
+    try:
+        res = mentees.import_disallowances(file.filename or "", data, replace=replace == "1")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    chat._states.clear()
+    return {"ok": True, **res}
+
+
+@app.get("/api/admin/mentees", dependencies=[Depends(require_admin)])
+async def mentees_list(q: str = ""):
+    return mentees.list_all(q)[:500]
+
+
+@app.get("/api/admin/mentees/{mid}", dependencies=[Depends(require_admin)])
+async def mentee_detail(mid: str):
+    return mentees.get_disallowance(mid)
+
+
+@app.get("/api/admin/templates/disallowance.xlsx", dependencies=[Depends(require_admin)])
+async def template_xlsx():
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "불인정내역"
+    ws.append(["성명", "닉네임", "전화번호", "불인정항목", "사용일", "불인정금액", "불인정사유", "근거조문", "비고"])
+    ws.append(["홍길동", "길동이", "010-1234-5678", "노트북 구입", "2026-10-15", 1290000, "자산성 물품 구입", "가이드 27쪽", ""])
+    ws.append(["홍길동", "길동이", "010-1234-5678", "카페 음료", "2026-10-20", 18000, "클린카드 제한업종", "가이드 25쪽", ""])
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="1F4E79")
+    for col, w in zip("ABCDEFGHI", (10, 12, 15, 22, 12, 12, 26, 16, 12)):
+        ws.column_dimensions[col].width = w
+    buf = io.BytesIO()
+    wb.save(buf)
+    return Response(
+        buf.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename*=UTF-8''disallowance_template.xlsx"},
+    )
+
+
+# ====================================================================== 관리 — 상담 기록
+@app.get("/api/admin/conversations", dependencies=[Depends(require_admin)])
+async def conversations(limit: int = 100, q: str = ""):
+    rows = []
+    names: dict = {}
+    for cid, r in store.store().recent("conversations", "last_at", 400):
+        if not r.get("turns"):
+            continue
+        mid = r.get("mentee_id")
+        if mid not in names:
+            m = mentees.get_mentee(mid) or {}
+            names[mid] = (m.get("name", ""), m.get("nickname", ""))
+        msgs = _loads(r.get("messages_json", "[]"))
+        if q and q not in names[mid][0] and q not in names[mid][1] and q not in r.get("messages_json", ""):
+            continue
+        rows.append(
+            {
+                "id": cid,
+                "started_at": r.get("started_at"),
+                "last_at": r.get("last_at"),
+                "turns": r.get("turns", 0),
+                "unanswered": r.get("unanswered", 0),
+                "name": names[mid][0],
+                "nickname": names[mid][1],
+                "first_question": next((m["text"] for m in msgs if m.get("role") == "user"), ""),
+            }
+        )
+        if len(rows) >= min(limit, 300):
+            break
+    return rows
+
+
+@app.get("/api/admin/conversations/{cid}", dependencies=[Depends(require_admin)])
+async def conversation_detail(cid: str):
+    r = chat.conversation(cid)
+    if not r:
+        raise HTTPException(404)
+    m = mentees.get_mentee(r.get("mentee_id")) or {}
+    return {
+        "id": cid,
+        "started_at": r.get("started_at"),
+        "last_at": r.get("last_at"),
+        "turns": r.get("turns", 0),
+        "unanswered": r.get("unanswered", 0),
+        "name": m.get("name", ""),
+        "nickname": m.get("nickname", ""),
+        "messages": _loads(r.get("messages_json", "[]")),
+    }
+
+
+@app.get("/api/admin/unanswered", dependencies=[Depends(require_admin)])
+async def unanswered():
+    return _unanswered()
+
+
+# ====================================================================== 관리 — 설정
+EDITABLE = ("chatbot_enabled", "org_name", "program_name", "welcome", "notice", "contact")
+
+
+@app.get("/api/admin/settings", dependencies=[Depends(require_admin)])
+async def get_settings(request: Request):
+    s = store.settings_all()
+    key = openai_api.api_key()
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
+    return {k: s.get(k) for k in EDITABLE} | {
+        "chat_url": f"https://{host}/" if host and "localhost" not in host and "127.0.0.1" not in host else str(request.base_url),
+        "text_model": settings.text_model,
+        "openai_key_set": bool(key),
+        "openai_key_hint": (key[:7] + "…" + key[-4:]) if len(key) > 12 else "",
+    }
+
+
+@app.post("/api/admin/settings", dependencies=[Depends(require_admin)])
+async def save_settings(payload: dict):
+    vals = {k: v for k, v in payload.items() if k in EDITABLE}
+    if vals:
+        store.settings_update(vals)
+    return {"ok": True}
+
+
+@app.post("/api/admin/openai-key", dependencies=[Depends(require_admin)])
+async def set_openai_key(payload: dict):
+    key = str(payload.get("key", "")).strip()
+    if key and not key.startswith("sk-"):
+        raise HTTPException(400, "OpenAI API 키는 sk- 로 시작합니다.")
+    store.secrets_update({"openai_api_key": key})
+    return await openai_api.check_key() if key else {"ok": True, "detail": "키를 지웠습니다"}
+
+
+@app.post("/api/admin/password", dependencies=[Depends(require_admin)])
+async def change_password(payload: dict):
+    cur, new = str(payload.get("current", "")), str(payload.get("new", ""))
+    if not _check_admin_password(cur):
+        raise HTTPException(400, "현재 비밀번호가 맞지 않습니다.")
+    if len(new) < 8:
+        raise HTTPException(400, "새 비밀번호는 8자 이상으로 정해 주세요.")
+    salt = pysecrets.token_hex(16)
+    store.secrets_update({"admin_pw_hash": _hash_pw(new, salt), "admin_pw_salt": salt})
+    return {"ok": True}
+
+
+@app.get("/api/health")
+async def health():
+    return {"ok": True}
+
+
+# ====================================================================== 내 PC 시험 실행용 화면(Firebase에서는 Hosting이 맡음)
+PUBLIC = ROOT_DIR / "public"
+if (PUBLIC / "index.html").exists() and not store.running_in_cloud():
+    from fastapi.staticfiles import StaticFiles
+
+    app.mount("/static", StaticFiles(directory=PUBLIC / "static"), name="static")
+
+    @app.get("/")
+    async def _index():
+        return FileResponse(PUBLIC / "index.html")
+
+    @app.get("/admin")
+    async def _admin():
+        return FileResponse(PUBLIC / "admin.html")
+
+    @app.get("/{name}.webmanifest")
+    async def _manifest(name: str):
+        return FileResponse(PUBLIC / f"{name}.webmanifest", media_type="application/manifest+json")
+
+    @app.get("/sw.js")
+    async def _sw():
+        return FileResponse(PUBLIC / "sw.js", media_type="application/javascript")
+
+    @app.get("/chat")
+    async def _chat():
+        return RedirectResponse("/")
