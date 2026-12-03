@@ -35,8 +35,8 @@ jobs:
       - name: Google 인증(비밀 키 없이 Workload Identity)
         uses: google-github-actions/auth@v2
         with:
-          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
-          service_account: ${{ secrets.DEPLOY_SA }}
+          workload_identity_provider: projects/591828756786/locations/global/workloadIdentityPools/github/providers/github
+          service_account: github-deploy@yutech-moduui-chat.iam.gserviceaccount.com
           create_credentials_file: true
 
       - name: 함수 의존성 설치
@@ -45,8 +45,5 @@ jobs:
           python -m venv venv
           venv/bin/pip install -q -r requirements.txt
 
-      - name: 처음 관리자 비밀번호
-        run: echo "ADMIN_PASSWORD=${{ secrets.ADMIN_PASSWORD }}" > functions/.env
-
       - name: Firebase 배포(화면·서버·DB 규칙)
-        run: npx -y firebase-tools@latest deploy --project "${{ secrets.FIREBASE_PROJECT }}" --only hosting,functions,firestore --force --non-interactive
+        run: npx -y firebase-tools@latest deploy --project yutech-moduui-chat --only hosting,functions,firestore --force --non-interactive
