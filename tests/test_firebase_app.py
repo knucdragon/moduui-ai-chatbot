@@ -199,3 +199,24 @@ def test_functions_entry_wraps_fastapi():
     env2 = EnvironBuilder(path="/api/me", headers={"Cookie": cookie.split(";")[0]}).get_environ()
     resp2 = main.api(Request(env2))
     assert resp2.status_code == 200 and json.loads(resp2.get_data())["nickname"] == "길동이"
+
+
+def test_bridge_survives_fork():
+    """서버가 프로세스를 복제(fork)한 뒤에도 요청이 멈추지 않는지 확인."""
+    import os
+
+    import main
+
+    main._bridge()  # 부모 프로세스에서 먼저 만들어 둠
+    pid = os.fork()
+    if pid == 0:  # 자식 프로세스
+        import signal
+
+        signal.alarm(10)  # 멈추면 실패로 끝남
+        from flask import Request
+        from werkzeug.test import EnvironBuilder
+
+        resp = main.api(Request(EnvironBuilder(path="/api/health").get_environ()))
+        os._exit(0 if resp.status_code == 200 else 1)
+    _, status = os.waitpid(pid, 0)
+    assert os.WEXITSTATUS(status) == 0 and not os.WIFSIGNALED(status)
