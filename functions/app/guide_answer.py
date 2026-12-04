@@ -134,7 +134,7 @@ async def explain_all(d: dict) -> dict:
 async def guide_search(query: str, intro: str, extra: str = "", must: tuple[str, ...] = ()) -> dict | None:
     """질문 낱말로 가이드를 찾음. 질문에 내용 낱말이 없을 때만 extra 낱말로 찾음. must가 있으면 그 말이 든 조문만."""
     own = knowledge._terms(query)
-    q = query if own else f"{extra} {query}".strip()
+    q = " ".join(own) if own else extra  # '있나요' 같은 말끝은 빼고 내용 낱말로만 찾음
     hits = await knowledge.search(q, k=4, focus_chars=500, focus_ratio=0.75)
     hits = _relevant(hits, query if own else extra)
     if must:

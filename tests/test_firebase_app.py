@@ -439,3 +439,16 @@ def test_page_headers_dropped_from_excerpt():
     assert head in noise and "본문 10쪽 내용입니다" not in noise
     text = f"14\n{head}\n자산성 물품은 50만원 이하만 구입할 수 있습니다."
     assert knowledge.focus(text, "자산성 물품", noise=noise) == "자산성 물품은 50만원 이하만 구입할 수 있습니다."
+
+
+@pytest.mark.asyncio
+async def test_find_by_reference_printed_page():
+    head = "2차 모두의 창업 1라운드 진출자 지원 안내"
+    pages = [
+        f"13\n{head}\n여비·회의비 세부 기준은 아래와 같습니다.",
+        f"14\n{head}\n1건 10만원 이상 결제는 (붙임 2) 건별 증빙 제출이 필수입니다.\n10만원 미만이면서 가맹점명으로 사용처가 확인되면 증빙 제출을 면제합니다.",
+        f"15\n{head}\n증빙 서류 예시는 아래와 같습니다.",
+    ]
+    await knowledge.ingest("안내책자.txt", "\f".join(pages).encode())
+    hits = knowledge.find_by_reference("지원 안내 책자 14쪽(증빙 제출 기준)", "10만원 이상 결제인데 건별 증빙 미제출")
+    assert hits and "10만원 이상 결제" in hits[0]["내용"]

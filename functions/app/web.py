@@ -93,6 +93,8 @@ async def auth(payload: dict, request: Request):
         await asyncio.sleep(0.8)
         raise HTTPException(401, "입력하신 성명·닉네임·전화번호가 명단과 일치하지 않습니다. 세 가지를 다시 확인해 주세요.")
 
+    if mentees.is_test(m["id"]):
+        mentees.create_test_account()  # 시험용 계정은 접속할 때마다 최신 가상 내역으로 맞춤
     if not mentees.is_test(m["id"]):  # 시험용 계정 접속은 운영 통계에서 뺌
         store.store().increment("stats", today, "logins")
     conv_id = chat.start_conversation(m["id"], ip)

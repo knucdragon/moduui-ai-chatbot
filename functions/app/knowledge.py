@@ -166,7 +166,10 @@ def read_csv(data: bytes) -> list[Piece]:
 
 
 def read_text(data: bytes) -> list[Piece]:
-    return [Piece(text=_clean(_decode(data)))]
+    text = _decode(data)
+    if "\f" in text:  # 쪽 나눔 문자가 있으면 쪽마다 나눔(PDF를 글자로 옮긴 파일 등)
+        return [Piece(text=_clean(t), page=f"{i}쪽") for i, t in enumerate(text.split("\f"), 1) if t.strip()]
+    return [Piece(text=_clean(text))]
 
 
 READERS = {
@@ -616,16 +619,32 @@ def find_by_reference(ref: str, query: str = "", limit: int = 700) -> list[dict]
                     break
             if out:
                 return out
-    pm = _REF_PAGE.search(ref)
-    if pm:
+    pages: list[str] = []
+    for a, b in re.findall(r"(\d{1,3})\s*[~\-–]\s*(\d{1,3})\s*(?:쪽|페이지|면)", ref):
+        if int(a) <= int(b) <= int(a) + 5:
+            pages += [str(n) for n in range(int(a), int(b) + 1)]
+    for pm in _REF_PAGE.finditer(ref):
         n = pm.group(1) or pm.group(2)
-        printed = re.compile(rf"^\s*(?:[-–—]\s*{n}\s*[-–—]|{n})\s*$", re.M)
-        for d in docs:
-            if d.get("page") == f"{n}쪽" or printed.search(d["text"]):
-                body = focus(d["text"], query or ref, limit, noise=_index.noise.get(str(d.get("doc_id"))))
-                out.append({"id": f"p{d['id']}", "출처": source_label(d), "내용": body, "점수": 1.0})
-                if len(out) >= 2:
-                    break
+        if n not in pages:
+            pages.append(n)
+    if pages:
+        terms = _terms(query or ref)
+        cands = []
+        for n in pages:
+            printed = re.compile(rf"^\s*(?:[-–—]\s*{n}\s*[-–—]|{n})\s*$")
+            for d in docs:
+                head = d["text"].split("\n")[:3]
+                on_print = any(printed.match(h) for h in head)  # 쪽에 찍힌 번호(사람이 보는 번호)
+                if on_print or d.get("page") == f"{n}쪽":
+                    flat = re.sub(r"\s", "", d["text"])
+                    cov = sum(1 for t in terms if t in flat) / max(1, len(terms))
+                    cands.append((cov + (0.2 if on_print else 0), d))
+        cands.sort(key=lambda x: -x[0])
+        for cov, d in cands[:2]:
+            if out and cov <= 0.2:
+                break
+            body = focus(d["text"], query or ref, limit, noise=_index.noise.get(str(d.get("doc_id"))))
+            out.append({"id": f"p{d['id']}", "출처": source_label(d), "내용": body, "점수": 1.0})
     return out
 
 
