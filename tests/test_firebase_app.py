@@ -450,5 +450,6 @@ async def test_find_by_reference_printed_page():
         f"15\n{head}\n증빙 서류 예시는 아래와 같습니다.",
     ]
     await knowledge.ingest("안내책자.txt", "\f".join(pages).encode())
+    await knowledge.ingest("세부관리기준.txt", "- 14 -\n② 전문기관은 진출자의 사업비를 실시간으로 확인할 수 있다. 10만원 이상 증빙".encode())
     hits = knowledge.find_by_reference("지원 안내 책자 14쪽(증빙 제출 기준)", "10만원 이상 결제인데 건별 증빙 미제출")
-    assert hits and "10만원 이상 결제" in hits[0]["내용"]
+    assert len(hits) == 1 and "10만원 이상 결제" in hits[0]["내용"]

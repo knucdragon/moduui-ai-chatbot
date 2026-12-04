@@ -640,6 +640,9 @@ def find_by_reference(ref: str, query: str = "", limit: int = 700) -> list[dict]
                     cov = sum(1 for t in terms if t in flat) / max(1, len(terms))
                     cands.append((cov + (0.2 if on_print else 0), d))
         cands.sort(key=lambda x: -x[0])
+        if cands:  # 쪽 번호는 한 문서를 가리키므로, 가장 잘 맞는 문서의 쪽만 씀
+            best_doc = cands[0][1].get("doc_id")
+            cands = [c for c in cands if c[1].get("doc_id") == best_doc]
         for cov, d in cands[:2]:
             if out and cov <= 0.2:
                 break
