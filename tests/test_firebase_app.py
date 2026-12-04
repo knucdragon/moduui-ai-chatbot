@@ -395,7 +395,7 @@ async def test_guide_mode_without_api(monkeypatch):
     assert len(a["steps"]) == 2 and len(a["citations"]) == 2 and "1,308,000원" in a["intro"]
 
     a = c.post("/api/chat", json={"message": "소명(이의 제기)은 어떻게 하나요?"}).json()["answer"]
-    assert a["citations"][0]["source"] == "담당자 공지" and any("제9조" in x["text"] for x in a["citations"])
+    assert [x["source"] for x in a["citations"]] == ["담당자 공지"] and a["contact"]
 
     a = c.post("/api/chat", json={"message": "교통비는 어떤 경우에 인정되나요"}).json()["answer"]
     assert a["kind"] == "규정_안내" and "제7조" in a["citations"][0]["text"]

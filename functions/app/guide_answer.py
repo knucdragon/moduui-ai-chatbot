@@ -51,6 +51,8 @@ async def item_evidence(it: dict, k: int = 2) -> list[dict]:
     basis = it.get("근거") or ""
     reason = it.get("사유") or ""
     found = knowledge.find_by_reference(basis, f"{reason} {it.get('항목') or ''}") if basis else []
+    if found:
+        return found[:k]  # 담당자가 적은 쪽·조문으로 찾았으면 그것만 보여 줌
     if len(found) < k:
         q = " ".join(x for x in (reason, it.get("항목"), basis) if x)
         if q.strip():
@@ -196,14 +198,13 @@ async def answer(mentee_id: str, message: str) -> dict:
                "next_action": "", "needs_staff": False}
     elif APPEAL_RE.search(msg):
         nt = notice_passage()
-        found = await guide_search(msg, "소명·보완 제출과 관련된 안내입니다.", extra="소명 이의신청 재검토",
-                                   must=("소명", "이의신청", "이의제기", "재검토"))
-        out = found or {"kind": "규정_안내", "intro": "소명·보완 제출과 관련된 안내입니다.", "citations": [], "steps": [],
-                        "conclusion": "", "next_action": "", "needs_staff": False}
-        if nt:
-            out["citations"] = [{"id": nt["id"], "source": "담당자 공지", "text": nt["내용"], "exact": True}] + out["citations"][:2]
-        if not out["citations"]:
-            out = _no_basis()
+        if nt:  # 소명 절차는 담당자 공지만 — 가이드의 주관기관용 이의신청 절차와 헷갈리지 않게
+            out = {"kind": "규정_안내", "intro": "소명(이의신청)과 관련된 담당자 공지입니다.",
+                   "citations": [{"id": nt["id"], "source": "담당자 공지", "text": nt["내용"], "exact": True}],
+                   "steps": [], "conclusion": "", "next_action": "", "needs_staff": True}
+        else:
+            out = await guide_search(msg, "소명·보완 제출과 관련된 가이드 조문입니다.", extra="소명 이의신청 재검토",
+                                     must=("소명", "이의신청", "이의제기", "재검토")) or _no_basis()
     elif ALLOWED_RE.search(msg):
         out = await guide_search(msg, "질문과 관련된 집행 기준을 가이드에서 찾았습니다. 아래 원문을 확인해 주세요.", extra="집행 가능 범위 사용 가능 비목") or _no_basis()
     else:
