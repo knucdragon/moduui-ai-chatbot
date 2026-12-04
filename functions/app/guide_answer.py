@@ -61,6 +61,9 @@ async def item_evidence(it: dict, k: int = 2) -> list[dict]:
             hits.sort(key=lambda h: -(h["점수"] + 0.6 * _coverage(knowledge.chunk_text(h["id"]), rt)
                                       + 0.6 * _coverage(knowledge.chunk_text(h["id"]), bt)))
             for h in hits:
+                # 근거 쪽·조문으로 이미 찾았으면, 사유 낱말이 절반 넘게 든 조문만 더 붙임
+                if found and _coverage(knowledge.chunk_text(h["id"]), rt) < 0.5:
+                    continue
                 if all(h["id"] != f["id"] for f in found):
                     found.append(h)
                 if len(found) >= k:
@@ -137,6 +140,11 @@ async def guide_search(query: str, intro: str, extra: str = "", must: tuple[str,
     q = " ".join(own) if own else extra  # '있나요' 같은 말끝은 빼고 내용 낱말로만 찾음
     hits = await knowledge.search(q, k=4, focus_chars=500, focus_ratio=0.75)
     hits = _relevant(hits, query if own else extra)
+    if own and len(own) > 1 and not must:
+        # 질문 낱말 대부분이 한 조문 안에 함께 있어야 관련 조문으로 봄('주식 투자'에 '투자'만 걸리는 경우 거름)
+        cov = {h["id"]: _coverage(h["내용"], own) for h in hits}
+        top = max(cov.values(), default=0)
+        hits = [h for h in hits if cov[h["id"]] >= 0.5] if top >= 0.6 else []
     if must:
         hits = [h for h in hits if any(m in _flat(h["내용"]) for m in must)]
     if not hits:
