@@ -118,9 +118,9 @@ async def test_fabricated_blocked(monkeypatch):
 async def test_no_key_message(monkeypatch):
     mid, cid = await _setup()
     store.secrets_update({"openai_api_key": ""})
-    with pytest.raises(chat.ChatError) as e:
-        await chat.ask(cid, mid, "질문", "1.1.1.1")
-    assert e.value.status == 503
+    # 키가 없으면 오류 대신 AI 없이 조문 안내로 답함
+    a = await chat.ask(cid, mid, "1번은 왜 불인정인가요?", "1.1.1.1")
+    assert a["mode"] == "guide" and a["citations"]
 
 
 def test_http_flow(monkeypatch):
@@ -361,3 +361,72 @@ def test_roster_columns_checked_by_values():
     # 이름만 든 열이 없으면 엉뚱한 열을 성명으로 쓰지 않고 멈춤
     with pytest.raises(ValueError):
         mentees.import_disallowances("x.csv", '도전자 안내 메일,닉네임,불인정금액\n"제목: 안내\n본문",a,1000\n'.encode())
+
+
+# ---------------------------------------------------------------- AI 없이 조문 안내
+async def _setup_guide_mode(c):
+    store.secrets_update({"openai_api_key": ""})
+    store.settings_update({"notice": "소명서 제출 기한: 12월 20일까지, 메일로 제출"})
+    await knowledge.ingest("가이드.txt", SAMPLE_GUIDE_TXT)
+    mentees.import_disallowances("l.csv", SAMPLE_DISALLOW_CSV)
+    assert c.post("/api/auth", json={"name": "홍길동", "nickname": "길동이", "phone": "010-1234-5678"}).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_guide_mode_without_api(monkeypatch):
+    async def boom(payload):
+        raise AssertionError("AI를 부르면 안 됨")
+
+    monkeypatch.setattr(openai_api, "create_response", boom)
+    c = TestClient(web.app)
+    await _setup_guide_mode(c)
+    assert c.get("/api/public-config").json()["mode"] == "guide"
+
+    a = c.post("/api/chat", json={"message": "1번 노트북 구입 항목은 왜 불인정인가요?"}).json()["answer"]
+    assert a["kind"] == "불인정_설명" and a["mode"] == "guide"
+    assert "자산성 물품" in a["citations"][0]["text"] and a["citations"][0]["text"].startswith("제5조")
+    assert any("1,290,000원" in s for s in a["steps"]) and any("자산성 물품 구입" in s for s in a["steps"])
+    assert "12월 20일" in a["next_action"]
+
+    a = c.post("/api/chat", json={"message": "카페 음료는 왜 안 되나요?"}).json()["answer"]
+    assert a["citations"] and "제6조" in a["citations"][0]["text"] and "2번" in a["intro"]
+
+    a = c.post("/api/chat", json={"message": "불인정된 이유를 항목별로 차근차근 설명해 주세요"}).json()["answer"]
+    assert len(a["steps"]) == 2 and len(a["citations"]) == 2 and "1,308,000원" in a["intro"]
+
+    a = c.post("/api/chat", json={"message": "소명(이의 제기)은 어떻게 하나요?"}).json()["answer"]
+    assert a["citations"][0]["source"] == "담당자 공지" and any("제9조" in x["text"] for x in a["citations"])
+
+    a = c.post("/api/chat", json={"message": "교통비는 어떤 경우에 인정되나요"}).json()["answer"]
+    assert a["kind"] == "규정_안내" and "제7조" in a["citations"][0]["text"]
+
+    a = c.post("/api/chat", json={"message": "주식 투자 방법 알려줘"}).json()["answer"]
+    assert a["kind"] == "답변_불가" and a["needs_staff"] and a["contact"]
+
+    hist = c.get("/api/me").json()["history"]
+    assert len(hist) == 12
+
+
+@pytest.mark.asyncio
+async def test_ai_failure_falls_back_to_guide(monkeypatch):
+    async def quota(payload):
+        raise openai_api.ModelUnavailable("429 insufficient_quota")
+
+    monkeypatch.setattr(openai_api, "create_response", quota)
+    c = TestClient(web.app)
+    await _setup_guide_mode(c)
+    store.secrets_update({"openai_api_key": "sk-expired-key-123456"})
+    assert chat.use_ai()
+    a = c.post("/api/chat", json={"message": "1번은 왜 불인정인가요?"}).json()["answer"]
+    assert a["mode"] == "guide" and a["citations"]
+    # 관리자가 '조문 안내만'으로 정하면 키가 있어도 AI를 부르지 않음
+    store.settings_update({"answer_mode": "guide"})
+    assert not chat.use_ai()
+
+
+@pytest.mark.asyncio
+async def test_find_by_reference_article():
+    await knowledge.ingest("세부관리기준.txt", (GUIDE_ARTICLE + "\n\n" + GUIDE_TABLE).encode())
+    hits = knowledge.find_by_reference("세부관리기준 제17조", "자산성 물품")
+    assert hits and hits[0]["내용"].startswith("제17조(사업비의 사용)") and "제18조" not in hits[0]["내용"]
+    assert knowledge.find_by_reference("세부관리기준 제99조") == []

@@ -151,7 +151,8 @@ async def chat_api(payload: dict, request: Request, user: dict = Depends(current
 @app.get("/api/public-config")
 async def public_config():
     s = store.settings_all()
-    return {"org_name": s["org_name"], "program_name": s["program_name"], "enabled": s["chatbot_enabled"], "contact": s["contact"]}
+    return {"org_name": s["org_name"], "program_name": s["program_name"], "enabled": s["chatbot_enabled"], "contact": s["contact"],
+            "mode": "ai" if chat.use_ai() else "guide"}
 
 
 # ====================================================================== 관리자 인증
@@ -242,8 +243,12 @@ async def doctor():
     def add(name: str, ok: bool, detail: str = "") -> None:
         checks.append({"name": name, "ok": ok, "detail": detail})
 
-    key = await openai_api.check_key()
-    add("OpenAI API 키·모델", key["ok"], key["detail"])
+    if chat.use_ai():
+        key = await openai_api.check_key()
+        add("답변 방식: AI(OpenAI)", key["ok"], key["detail"] if key["ok"] else f"{key['detail']} — 그동안은 가이드 조문 안내로 답함")
+    else:
+        why = "관리자 설정" if store.setting("answer_mode") == "guide" else "OpenAI 키 없음"
+        add("답변 방식: 가이드 조문 안내(AI 없음)", True, f"{why} — 명단의 사유·근거와 가이드 원문으로 답함, 비용 없음")
     changed = bool(store.secrets_all().get("admin_pw_hash"))
     add("관리자 비밀번호 변경", changed, "설정에서 처음 받은 비밀번호를 바꿔 주세요" if not changed else "")
     docs = knowledge.list_docs()
@@ -411,7 +416,7 @@ async def unanswered():
 
 
 # ====================================================================== 관리 — 설정
-EDITABLE = ("chatbot_enabled", "org_name", "program_name", "welcome", "notice", "contact")
+EDITABLE = ("chatbot_enabled", "org_name", "program_name", "welcome", "notice", "contact", "answer_mode")
 
 
 @app.get("/api/admin/settings", dependencies=[Depends(require_admin)])
@@ -424,12 +429,15 @@ async def get_settings(request: Request):
         "text_model": settings.text_model,
         "openai_key_set": bool(key),
         "openai_key_hint": (key[:7] + "…" + key[-4:]) if len(key) > 12 else "",
+        "uses_ai": chat.use_ai(),
     }
 
 
 @app.post("/api/admin/settings", dependencies=[Depends(require_admin)])
 async def save_settings(payload: dict):
     vals = {k: v for k, v in payload.items() if k in EDITABLE}
+    if "answer_mode" in vals and vals["answer_mode"] not in ("auto", "guide"):
+        vals.pop("answer_mode")
     if vals:
         store.settings_update(vals)
     return {"ok": True}

@@ -133,6 +133,7 @@ function addAnswer(a, atStart = false) {
   if (a.conclusion) h += `<div class="concl"><span class="emoji">📌</span>${esc(a.conclusion)}</div>`;
   if (a.next_action) h += `<div class="next"><b>다음에 할 일</b><br>${esc(a.next_action)}</div>`;
   if (a.needs_staff) h += `<div class="staff"><span class="emoji">☎️</span>담당자 문의: ${esc(a.contact || cfg.contact)}</div>`;
+  if (a.mode === "guide" && h) h += `<div class="auto-note">가이드 원문과 담당자 검토 내용을 찾아 보여 드리는 자동 안내입니다.</div>`;
   d.innerHTML = h || `<p class="intro">답변을 만들지 못했습니다. 다시 질문해 주세요.</p>`;
   msgs.appendChild(d);
   if (atStart) scrollEnd();
@@ -186,7 +187,7 @@ $("#logoutBtn").onclick = async () => {
   try {
     const c = await api("/api/public-config");
     cfg = c;
-    const title = `${c.program_name} AI 상담`;
+    const title = c.mode === "guide" ? `${c.program_name} 불인정 안내` : `${c.program_name} AI 상담`;
     $("#authTitle").textContent = title;
     $("#chatTitle").textContent = title;
     document.title = `${title} — ${c.org_name}`;

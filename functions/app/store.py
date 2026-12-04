@@ -235,6 +235,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "차근차근 설명해 드립니다. 아래 항목을 누르거나 궁금한 점을 입력해 주세요."
     ),
     "notice": "",
+    "answer_mode": "auto",  # auto: OpenAI 키가 있으면 AI, 없거나 실패하면 조문 안내 / guide: 조문 안내만
     "contact": "영남대학교기술지주 기술사업팀 053-810-4325, 053-810-4326",
     "kb_version": 0,
 }

@@ -336,18 +336,25 @@ async function settingsView() {
   view.innerHTML = `
     <div class="card">
       <h2><span class="emoji">🎛️</span>운영</h2>
-      <div class="row"><div class="grow"><b>AI 상담 운영</b><div class="muted">끄면 도전자가 상담을 시작할 수 없음</div></div><label class="switch"><input type="checkbox" id="s_on" ${s.chatbot_enabled ? "checked" : ""}><span></span></label></div>
+      <div class="row"><div class="grow"><b>상담 운영</b><div class="muted">끄면 도전자가 상담을 시작할 수 없음</div></div><label class="switch"><input type="checkbox" id="s_on" ${s.chatbot_enabled ? "checked" : ""}><span></span></label></div>
     </div>
     <div class="card">
-      <h2><span class="emoji">🔑</span>OpenAI API 키</h2>
-      <div class="muted" style="margin-bottom:8px">${s.openai_key_set ? `저장됨: ${esc(s.openai_key_hint)}` : "아직 없음 — 키가 있어야 AI가 답합니다"}</div>
+      <h2><span class="emoji">💬</span>답변 방식 <span class="right">${s.uses_ai ? '<span class="chip blue">지금: AI 설명</span>' : '<span class="chip green">지금: 가이드 조문 안내</span>'}</span></h2>
+      <label class="check" style="cursor:pointer"><input type="radio" name="s_mode" value="guide" ${s.answer_mode === "guide" ? "checked" : ""}>
+        <div class="grow"><b>가이드 조문 안내(AI 없음 · 비용 없음)</b><div class="muted">명단에 적힌 불인정 사유·근거와 가이드 원문을 찾아 정해진 틀로 안내합니다. 자유 질문에는 관련 조문 원문을 보여 줍니다.</div></div></label>
+      <label class="check" style="cursor:pointer;margin-top:6px"><input type="radio" name="s_mode" value="auto" ${s.answer_mode !== "guide" ? "checked" : ""}>
+        <div class="grow"><b>자동</b><div class="muted">OpenAI 키가 있으면 AI가 설명하고, 키가 없거나 한도 초과 등으로 막히면 가이드 조문 안내로 답합니다.</div></div></label>
+    </div>
+    <div class="card">
+      <h2><span class="emoji">🔑</span>OpenAI API 키(선택)</h2>
+      <div class="muted" style="margin-bottom:8px">${s.openai_key_set ? `저장됨: ${esc(s.openai_key_hint)}` : "없음 — AI 없이 가이드 조문 안내로 답합니다"}</div>
       <div class="row"><input id="s_key" class="input grow" type="password" placeholder="sk-로 시작하는 키 붙여넣기" autocomplete="off"><button class="btn sm" id="keyBtn">저장</button></div>
       <div class="help">platform.openai.com → API keys에서 만든 키. 저장하면 바로 연결을 확인합니다(키는 화면에 다시 보여 주지 않음).</div>
     </div>
     <div class="card">
-      <h2><span class="emoji">📢</span>담당자 공지(AI가 근거로 인용)</h2>
+      <h2><span class="emoji">📢</span>담당자 공지(답변에 원문 그대로 인용)</h2>
       <div class="field"><textarea id="s_notice" class="input" style="min-height:150px" placeholder="예) 소명서 제출 기한: 2026년 12월 20일(일)까지&#10;제출 방법: 소명서와 증빙자료를 메일로 제출&#10;문의: 기술사업팀">${esc(s.notice)}</textarea>
-      <div class="help">가이드에 없는 소명 기한·제출 방법 등을 적어 두면, AI가 '담당자 공지' 원문으로 인용해 안내합니다.</div></div>
+      <div class="help">가이드에 없는 소명 기한·제출 방법 등을 적어 두면, 답변의 '다음에 할 일'과 소명 질문에 '담당자 공지'로 그대로 보여 줍니다.</div></div>
     </div>
     <div class="card">
       <h2><span class="emoji">🗣️</span>화면 문구</h2>
@@ -375,9 +382,11 @@ async function settingsView() {
       json: {
         chatbot_enabled: $("#s_on").checked, notice: $("#s_notice").value, welcome: $("#s_welcome").value,
         contact: $("#s_contact").value, org_name: $("#s_org").value, program_name: $("#s_program").value,
+        answer_mode: (view.querySelector('input[name="s_mode"]:checked') || {}).value || "auto",
       },
     });
     toast("저장했습니다 — 다음 질문부터 적용");
+    settingsView();
   };
   bindCopy();
   $("#logout").onclick = async () => { await api("/api/admin/logout", { method: "POST" }); showLogin(); };

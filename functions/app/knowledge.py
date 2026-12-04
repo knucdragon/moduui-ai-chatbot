@@ -379,7 +379,9 @@ _PAGE_LINE = re.compile(r"^\s*[-–—]\s*\d{1,3}\s*[-–—]\s*$|^\s*\d{1,3}\s*
 _ITEM_START = re.compile(r"^\s*(?:[◦•●○■□▪◆◇▶▷]|제\s*\d+\s*조)")
 _SUB_LINE = re.compile(r"^\s*(?:[-–*※ㆍ·]|\d{1,2}[).]\s|\d{1,2}\)|[가-하][.)]\s|\(\d{1,2}\)|[①-⑳]|[a-z][.)]\s)")
 _ARTICLE = re.compile(r"^\s*제\s*\d+\s*조")
-_STOP = {"항목", "불인정", "가이드", "조문", "근거", "설명", "주세요", "인가요", "인지", "지원", "안내", "책자", "관련", "기준", "경우", "어떻게", "무엇", "되나요", "가능", "가능한가요"}
+_STOP = {"항목", "불인정", "가이드", "조문", "근거", "설명", "주세요", "인가요", "인지", "지원", "안내", "책자", "관련", "기준", "경우", "어떻게", "무엇", "되나요", "가능", "가능한가요",
+         "방법", "알려줘", "알려주세요", "알려", "궁금", "궁금해요", "궁금합니다", "문의", "어떤", "하나요", "있나요", "해야", "하면", "할까요", "인가", "건가요",
+         "질문", "차근차근", "설명해", "해주세요", "해줘", "주실", "수있나요", "되는", "되요", "돼요", "인정", "인정되나요", "이유"}
 _JOSA = ("으로", "에서", "까지", "부터", "은", "는", "이", "가", "을", "를", "도", "의", "에", "로", "와", "과")
 
 
@@ -570,6 +572,49 @@ def focus(text: str, query: str, limit: int = 500, ratio: float = 0.75) -> str:
             seg = [_trim_line(seg[0], terms, limit)]
         parts.append("\n".join(seg))
     return "\n…\n".join(parts)
+
+
+# ---------------------------------------------------------------- 담당자가 적은 근거로 바로 찾기
+_REF_ART = re.compile(r"제\s*(\d{1,3})\s*조")
+_REF_PAGE = re.compile(r"(?:p\.?\s*(\d{1,3}))|(\d{1,3})\s*(?:쪽|페이지|면)", re.I)
+
+
+def _lines(text: str) -> list[str]:
+    return [ln.strip() for ln in text.split("\n") if ln.strip() and not _PAGE_LINE.match(ln)]
+
+
+def find_by_reference(ref: str, query: str = "", limit: int = 700) -> list[dict]:
+    """'세부관리기준 제30조', '안내 책자 21쪽'처럼 적힌 근거로 원문을 찾음. 못 찾으면 빈 목록."""
+    ensure_index()
+    if not ref or not _index.docs:
+        return []
+    hint = [t for t in _terms(_REF_PAGE.sub(" ", _REF_ART.sub(" ", ref))) if not t.isdigit()]
+    docs = [d for d in _index.docs if any(t in re.sub(r"\s", "", d.get("filename", "")) for t in hint)] or _index.docs
+    out: list[dict] = []
+    m = _REF_ART.search(ref)
+    if m:
+        pat = re.compile(rf"^\s*제\s*{m.group(1)}\s*조(?!\s*의\s*\d)")
+        for d in docs:
+            lines = _lines(d["text"])
+            for i, ln in enumerate(lines):
+                if pat.match(ln):
+                    s0, e0 = _block(lines, i, limit)
+                    out.append({"id": f"p{d['id']}", "출처": source_label(d), "내용": "\n".join(lines[s0 : e0 + 1]), "점수": 1.0})
+                    break
+            if out:
+                return out
+    pm = _REF_PAGE.search(ref)
+    if pm:
+        n = pm.group(1) or pm.group(2)
+        printed = re.compile(rf"^\s*(?:[-–—]\s*{n}\s*[-–—]|{n})\s*$", re.M)
+        for d in docs:
+            if d.get("page") == f"{n}쪽" or printed.search(d["text"]):
+                body = focus(d["text"], query or ref, limit)
+                out.append({"id": f"p{d['id']}", "출처": source_label(d), "내용": body, "점수": 1.0})
+                if len(out) >= 2:
+                    break
+    return out
+
 
 def source_label(d: dict) -> str:
     name = re.sub(r"\.(pdf|hwpx|docx|xlsx|xlsm|csv|txt|md)$", "", d.get("filename", ""), flags=re.I)

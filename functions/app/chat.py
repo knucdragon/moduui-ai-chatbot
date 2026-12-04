@@ -8,7 +8,7 @@ import time
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 
-from . import knowledge, mentees, openai_api, store
+from . import guide_answer, knowledge, mentees, openai_api, store
 from .citations import match_quote
 from .config import settings
 from .prompts import ANSWER_SCHEMA, NOTICE_ID, SEARCH_TOOL, build_instructions, notice_passage
@@ -148,6 +148,11 @@ def _parse(text: str) -> dict:
 
 
 # ---------------------------------------------------------------- 질문 처리
+def use_ai() -> bool:
+    """AI로 답할지 — 관리자가 '조문 안내만'으로 정했거나 OpenAI 키가 없으면 AI 없이 답함."""
+    return store.setting("answer_mode") != "guide" and bool(openai_api.api_key())
+
+
 async def _generate(st: ConvState, instructions: str, next_input: list[dict]) -> dict | None:
     text_format = {"format": {"type": "json_schema", "name": "guide_answer", "schema": ANSWER_SCHEMA, "strict": True}}
     for _ in range(settings.max_tool_rounds + 1):
@@ -188,11 +193,47 @@ async def ask(conv_id: str, mentee_id: str, message: str, ip: str) -> dict:
         raise ChatError("상담이 길어졌습니다. 다시 본인 확인 후 새로 시작해 주세요.", 429)
     _rate_check(ip)
 
+    msgs = json.loads(row.get("messages_json") or "[]")
+    st = _states.get(conv_id)
+    answer = None
+    if use_ai():
+        try:
+            answer = await _ask_ai(conv_id, mentee_id, message, row, msgs)
+        except ChatError as e:
+            if e.status not in (503, 504):
+                raise
+            log.warning("AI 답변 실패 — 조문 안내로 바꿔 답함: %s", e)
+        except Exception as e:  # 키 만료·한도 초과 등 무엇이든 AI가 안 되면 조문 안내로
+            log.exception("AI 답변 오류 — 조문 안내로 바꿔 답함: %s", e)
+    if answer is None:
+        answer = await guide_answer.answer(mentee_id, message)
+    st = _states.get(conv_id) or st
+
+    now = store.now_kst()
+    msgs.append({"role": "user", "text": message, "at": now})
+    msgs.append({"role": "ai", "answer": answer, "at": now})
+    store.store().set(
+        "conversations",
+        conv_id,
+        {
+            "messages_json": json.dumps(msgs, ensure_ascii=False),
+            "last_at": now,
+            "turns": int(row.get("turns") or 0) + 1,
+            "unanswered": int(row.get("unanswered") or 0) + (1 if answer["needs_staff"] else 0),
+            "prev_id": st.prev_id if st else row.get("prev_id"),
+        },
+        merge=True,
+    )
+    if not mentees.is_test(mentee_id):  # 시험용 계정 질문은 운영 통계에서 뺌
+        store.store().increment("stats", store.today_kst(), "questions")
+    return answer
+
+
+async def _ask_ai(conv_id: str, mentee_id: str, message: str, row: dict, msgs: list[dict]) -> dict:
     st = await _state(conv_id, mentee_id)
     if not st.prev_id and row.get("prev_id"):
         st.prev_id = row["prev_id"]  # 다른 서버(인스턴스)에서 이어지는 대화
     instructions = build_instructions(mentee_id, st.evidence)
-    msgs = json.loads(row.get("messages_json") or "[]")
 
     next_input: list[dict] = []
     if not st.prev_id and msgs:
@@ -218,23 +259,4 @@ async def ask(conv_id: str, mentee_id: str, message: str, ip: str) -> dict:
 
     if data is None:
         data = {"kind": "답변_불가", "intro": "", "citations": [], "steps": [], "conclusion": "", "next_action": "", "needs_staff": True}
-    answer = render(st, data)
-
-    now = store.now_kst()
-    msgs.append({"role": "user", "text": message, "at": now})
-    msgs.append({"role": "ai", "answer": answer, "at": now})
-    store.store().set(
-        "conversations",
-        conv_id,
-        {
-            "messages_json": json.dumps(msgs, ensure_ascii=False),
-            "last_at": now,
-            "turns": int(row.get("turns") or 0) + 1,
-            "unanswered": int(row.get("unanswered") or 0) + (1 if answer["needs_staff"] else 0),
-            "prev_id": st.prev_id,
-        },
-        merge=True,
-    )
-    if not mentees.is_test(mentee_id):  # 시험용 계정 질문은 운영 통계에서 뺌
-        store.store().increment("stats", store.today_kst(), "questions")
-    return answer
+    return render(st, data)
