@@ -273,9 +273,19 @@ class _Index:
     df: Counter = field(default_factory=Counter)
     avgdl: float = 1.0
     vecs: list[list[float] | None] = field(default_factory=list)
+    noise: dict[str, set] = field(default_factory=dict)  # 문서별 쪽 머리글(여러 쪽 맨 위에 되풀이되는 줄)
 
 
 _index = _Index()
+
+
+def _header_lines(rows: list[dict]) -> dict[str, set]:
+    """여러 조각의 맨 위 몇 줄에 똑같이 되풀이되는 줄(쪽 머리글·차례 띠)을 문서별로 모음."""
+    seen: dict[str, Counter] = {}
+    for r in rows:
+        top = {ln.strip() for ln in r["text"].split("\n")[:5] if len(ln.strip()) >= 8}
+        seen.setdefault(str(r["doc_id"]), Counter()).update(top)
+    return {k: {ln for ln, n in c.items() if n >= 3} for k, c in seen.items()}
 
 
 _index_version = -1
@@ -304,6 +314,7 @@ def rebuild_index() -> None:
         idx.df.update(tf.keys())
         idx.vecs.append(r["embedding"] if isinstance(r["embedding"], list) and r["embedding"] else None)
     idx.avgdl = (sum(idx.lens) / len(idx.lens)) if idx.lens else 1.0
+    idx.noise = _header_lines(rows)
     _index = idx
     _index_version = int(store.setting("kb_version") or 0)
 
@@ -366,7 +377,7 @@ async def search(query: str, k: int = 4, focus_chars: int = 500, focus_ratio: fl
             {
                 "id": f"p{d['id']}",
                 "출처": source_label(d),
-                "내용": focus(d["text"], query, focus_chars, focus_ratio),
+                "내용": focus(d["text"], query, focus_chars, focus_ratio, _index.noise.get(str(d.get("doc_id")))),
                 "점수": round(combined[i], 3),
             }
         )
@@ -521,9 +532,10 @@ def _lead(lines: list[str], s: int) -> int | None:
     return None
 
 
-def focus(text: str, query: str, limit: int = 500, ratio: float = 0.75) -> str:
+def focus(text: str, query: str, limit: int = 500, ratio: float = 0.75, noise: set | None = None) -> str:
     """조각에서 질문과 관련된 항목만 잘라 냄. 관련 줄을 못 찾으면 앞부분을 보여 줌."""
-    lines = [ln.strip() for ln in text.split("\n") if ln.strip() and not _PAGE_LINE.match(ln)]
+    noise = noise or set()
+    lines = [ln.strip() for ln in text.split("\n") if ln.strip() and not _PAGE_LINE.match(ln) and ln.strip() not in noise]
     if not lines:
         return text[:limit]
     terms = _terms(query)
@@ -579,8 +591,9 @@ _REF_ART = re.compile(r"제\s*(\d{1,3})\s*조")
 _REF_PAGE = re.compile(r"(?:p\.?\s*(\d{1,3}))|(\d{1,3})\s*(?:쪽|페이지|면)", re.I)
 
 
-def _lines(text: str) -> list[str]:
-    return [ln.strip() for ln in text.split("\n") if ln.strip() and not _PAGE_LINE.match(ln)]
+def _lines(text: str, noise: set | None = None) -> list[str]:
+    noise = noise or set()
+    return [ln.strip() for ln in text.split("\n") if ln.strip() and not _PAGE_LINE.match(ln) and ln.strip() not in noise]
 
 
 def find_by_reference(ref: str, query: str = "", limit: int = 700) -> list[dict]:
@@ -595,7 +608,7 @@ def find_by_reference(ref: str, query: str = "", limit: int = 700) -> list[dict]
     if m:
         pat = re.compile(rf"^\s*제\s*{m.group(1)}\s*조(?!\s*의\s*\d)")
         for d in docs:
-            lines = _lines(d["text"])
+            lines = _lines(d["text"], _index.noise.get(str(d.get("doc_id"))))
             for i, ln in enumerate(lines):
                 if pat.match(ln):
                     s0, e0 = _block(lines, i, limit)
@@ -609,7 +622,7 @@ def find_by_reference(ref: str, query: str = "", limit: int = 700) -> list[dict]
         printed = re.compile(rf"^\s*(?:[-–—]\s*{n}\s*[-–—]|{n})\s*$", re.M)
         for d in docs:
             if d.get("page") == f"{n}쪽" or printed.search(d["text"]):
-                body = focus(d["text"], query or ref, limit)
+                body = focus(d["text"], query or ref, limit, noise=_index.noise.get(str(d.get("doc_id"))))
                 out.append({"id": f"p{d['id']}", "출처": source_label(d), "내용": body, "점수": 1.0})
                 if len(out) >= 2:
                     break
@@ -619,6 +632,12 @@ def find_by_reference(ref: str, query: str = "", limit: int = 700) -> list[dict]
 def source_label(d: dict) -> str:
     name = re.sub(r"\.(pdf|hwpx|docx|xlsx|xlsm|csv|txt|md)$", "", d.get("filename", ""), flags=re.I)
     return name + (f" {d['page']}" if d.get("page") else "")
+
+
+def chunk_text(pid: str) -> str:
+    """근거 번호의 조각 전체 글(관련성 비교용)."""
+    p = get_passage(pid)
+    return p["내용"] if p else ""
 
 
 def get_passage(pid: str) -> dict | None:

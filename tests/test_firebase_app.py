@@ -430,3 +430,12 @@ async def test_find_by_reference_article():
     hits = knowledge.find_by_reference("세부관리기준 제17조", "자산성 물품")
     assert hits and hits[0]["내용"].startswith("제17조(사업비의 사용)") and "제18조" not in hits[0]["내용"]
     assert knowledge.find_by_reference("세부관리기준 제99조") == []
+
+
+def test_page_headers_dropped_from_excerpt():
+    head = "2차 모두의 창업 1라운드 진출자 지원 안내"
+    rows = [{"doc_id": "3", "text": f"{n}\n{head}\n본문 {n}쪽 내용입니다"} for n in (10, 11, 12)]
+    noise = knowledge._header_lines(rows)["3"]
+    assert head in noise and "본문 10쪽 내용입니다" not in noise
+    text = f"14\n{head}\n자산성 물품은 50만원 이하만 구입할 수 있습니다."
+    assert knowledge.focus(text, "자산성 물품", noise=noise) == "자산성 물품은 50만원 이하만 구입할 수 있습니다."

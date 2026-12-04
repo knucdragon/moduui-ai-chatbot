@@ -39,6 +39,13 @@ def _relevant(hits: list[dict], query: str) -> list[dict]:
     return out
 
 
+def _coverage(text: str, terms: list[str]) -> float:
+    if not terms:
+        return 0.0
+    body = _flat(text)
+    return sum(1 for t in terms if t in body) / len(terms)
+
+
 async def item_evidence(it: dict, k: int = 2) -> list[dict]:
     """불인정 항목 하나의 근거 조문 — 담당자가 적은 근거(제n조·쪽)를 먼저, 없으면 사유·항목으로 검색."""
     basis = it.get("근거") or ""
@@ -47,9 +54,13 @@ async def item_evidence(it: dict, k: int = 2) -> list[dict]:
     if len(found) < k:
         q = " ".join(x for x in (reason, it.get("항목"), basis) if x)
         if q.strip():
-            hits = await knowledge.search(q, k=4, focus_chars=600, focus_ratio=0.75)
-            key = reason or q
-            for h in _relevant(hits, key) or _relevant(hits, q):
+            hits = await knowledge.search(q, k=6, focus_chars=600, focus_ratio=0.75)
+            hits = _relevant(hits, reason or q) or _relevant(hits, q)
+            # 사유·근거의 낱말이 조각 전체에 많이 들어 있을수록 앞으로(검색 점수와 함께 봄)
+            rt, bt = knowledge._terms(reason), knowledge._terms(basis)
+            hits.sort(key=lambda h: -(h["점수"] + 0.6 * _coverage(knowledge.chunk_text(h["id"]), rt)
+                                      + 0.6 * _coverage(knowledge.chunk_text(h["id"]), bt)))
+            for h in hits:
                 if all(h["id"] != f["id"] for f in found):
                     found.append(h)
                 if len(found) >= k:
@@ -120,9 +131,14 @@ async def explain_all(d: dict) -> dict:
     }
 
 
-async def guide_search(query: str, intro: str, extra: str = "") -> dict | None:
-    hits = await knowledge.search(f"{extra} {query}".strip(), k=4, focus_chars=500, focus_ratio=0.75)
-    hits = _relevant(hits, query) or (_relevant(hits, extra) if extra else [])
+async def guide_search(query: str, intro: str, extra: str = "", must: tuple[str, ...] = ()) -> dict | None:
+    """질문 낱말로 가이드를 찾음. 질문에 내용 낱말이 없을 때만 extra 낱말로 찾음. must가 있으면 그 말이 든 조문만."""
+    own = knowledge._terms(query)
+    q = query if own else f"{extra} {query}".strip()
+    hits = await knowledge.search(q, k=4, focus_chars=500, focus_ratio=0.75)
+    hits = _relevant(hits, query if own else extra)
+    if must:
+        hits = [h for h in hits if any(m in _flat(h["내용"]) for m in must)]
     if not hits:
         return None
     return {
@@ -172,7 +188,8 @@ async def answer(mentee_id: str, message: str) -> dict:
                "next_action": "", "needs_staff": False}
     elif APPEAL_RE.search(msg):
         nt = notice_passage()
-        found = await guide_search(msg, "소명·보완 제출과 관련된 안내입니다.", extra="소명 보완 제출 기한")
+        found = await guide_search(msg, "소명·보완 제출과 관련된 안내입니다.", extra="소명 이의신청 재검토",
+                                   must=("소명", "이의신청", "이의제기", "재검토"))
         out = found or {"kind": "규정_안내", "intro": "소명·보완 제출과 관련된 안내입니다.", "citations": [], "steps": [],
                         "conclusion": "", "next_action": "", "needs_staff": False}
         if nt:
