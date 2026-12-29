@@ -523,6 +523,13 @@ if (PUBLIC / "index.html").exists() and not store.running_in_cloud():
             raise HTTPException(404)
         return FileResponse(p)
 
+    @app.get("/img/{name}")
+    async def _img(name: str):
+        p = (PUBLIC / "img" / name).resolve()
+        if p.parent != (PUBLIC / "img").resolve() or not p.exists():
+            raise HTTPException(404)
+        return FileResponse(p)
+
     @app.get("/admin")
     async def _admin():
         return FileResponse(PUBLIC / "admin.html")
