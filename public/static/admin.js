@@ -429,9 +429,10 @@ async function askGpt(id) {
   openSheet(`<div class="card"><h2><span class="emoji">🔎</span>글 ${p.count}건 진단하기</h2>
     <div class="i-step"><b>1. 챗GPT에 맡기기</b><div class="muted">버튼을 누르면 진단 요청문이 복사되고 챗GPT가 새 창으로 열립니다. ‘임시 채팅’을 켜고 붙여 넣은 뒤(Ctrl+V) 보내 주세요.</div>
       <button class="btn block" id="gGo">요청문 복사하고 챗GPT 열기</button></div>
-    <div class="i-step"><b>2. 답변 가져오기</b><div class="muted">챗GPT 답변에 나온 코드 블록의 ‘복사’를 누르고, 이 화면으로 돌아와 아래 칸에 붙여 넣어 주세요. 붙여 넣으면 바로 정리됩니다.</div>
-      <textarea id="gIn" class="input" style="min-height:120px" placeholder="챗GPT 답변을 여기에 붙여 넣어 주세요"></textarea>
-      <button class="btn gray sm" id="gSave">답변 정리하기</button><div id="gMsg"></div></div>
+    <div class="i-step"><b>2. 답변 가져오기</b><div class="muted">챗GPT 답변의 ‘복사’를 누르고 이 화면으로 돌아와 아래 버튼을 눌러 주세요. 처음에는 브라우저가 클립보드 사용을 허용할지 물어볼 수 있습니다.</div>
+      <button class="btn block" id="gPaste">복사한 답변 가져오기</button>
+      <div class="help" style="margin:10px 0 6px">버튼이 작동하지 않으면 아래 칸에 직접 붙여 넣어 주세요(Ctrl+V).</div>
+      <textarea id="gIn" class="input" style="min-height:96px" placeholder="챗GPT 답변"></textarea><div id="gMsg"></div></div>
     <div class="i-step"><b>3. 확인하고 등록하기</b><div class="muted">정리된 결과를 확인한 뒤 ‘등록’을 누르면 도전자가 볼 수 있습니다.</div></div></div>`);
   $("#gGo").onclick = async () => {
     const w = navigator.clipboard ? navigator.clipboard.writeText(p.text) : Promise.reject();
@@ -452,7 +453,14 @@ async function askGpt(id) {
       toast(`${r.saved}건을 정리했습니다. 확인하고 등록해 주세요.`, 4000);
     } catch (e) { if (e.message !== "로그인 필요") say(esc(e.message)); }
   };
-  $("#gSave").onclick = save;
+  $("#gPaste").onclick = async () => {
+    let t = "";
+    try { t = await navigator.clipboard.readText(); } catch (e) {}
+    if (!t.trim()) return $("#gIn").value.trim() ? save() : ($("#gMsg").innerHTML = '<div class="i-err">복사한 내용을 읽지 못했습니다. 위 칸에 직접 붙여 넣어 주세요(Ctrl+V).</div>', $("#gIn").focus());
+    if (t.trim() === p.text.trim()) return ($("#gMsg").innerHTML = '<div class="i-err">지금 복사된 것은 요청문입니다. 챗GPT가 쓴 답변을 복사해 주세요.</div>');
+    $("#gIn").value = t;
+    save();
+  };
   $("#gIn").addEventListener("paste", () => setTimeout(save, 50));
 }
 
