@@ -69,7 +69,8 @@ textarea::placeholder{color:#586c95}textarea:focus{outline:0;border-color:var(--
 .yes{margin-top:12px;padding:12px 14px;border-radius:16px;background:var(--sky2)}.yes label{display:flex;gap:10px;align-items:flex-start;font-weight:700;line-height:1.45;cursor:pointer}.yes input{flex:none;width:24px;height:24px;margin:1px 0 0;accent-color:var(--ink)}
 .yes details{margin-top:6px;padding-left:34px;font-size:var(--s);line-height:1.5}.yes summary{cursor:pointer;font-weight:700;padding:4px 0}.yes details li{margin-top:4px}.yes details b{margin-right:6px}
 .bad{margin-top:12px;padding:11px 14px;border-radius:14px;background:#fdebe8;color:#8e1f0e;font-weight:700;line-height:1.45}
-.fin dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px;margin:16px 0 0;padding:16px 18px;border-radius:18px;background:var(--sky2);font-size:var(--m)}.fin dt{color:var(--mute);font-weight:600}.fin dd{margin:0;font-weight:700}.fin p{margin-top:14px;line-height:1.5}.fin .sub{width:100%;margin-top:10px}
+.later{display:flex;gap:14px;align-items:center;margin-top:16px;padding:16px 18px;border-radius:18px;background:var(--beige);color:var(--ink)}.later .t{font-size:46px}.later b{font:800 21px/1.35 Paperlogy,sans-serif;letter-spacing:-.02em;text-wrap:balance}
+.fin dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px;margin:12px 0 0;padding:16px 18px;border-radius:18px;background:var(--sky2);font-size:var(--m)}.fin dt{color:var(--mute);font-weight:600}.fin dd{margin:0;font-weight:700}.fin p{margin-top:14px;line-height:1.5}.fin .sub{width:100%;margin-top:10px}
 .note .go{width:100%;margin-top:14px;min-height:60px;font-size:23px}.note .safe{margin-top:16px;padding-right:44px;font-size:var(--s);line-height:1.5;color:var(--mute)}
 @media(max-width:1000px){.quick{display:grid;grid-column:1/-1;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.quick a{padding:10px 8px;border:2px solid #ffffff59;border-radius:14px;font-weight:700;font-size:var(--b);text-align:center;text-decoration:none}}
 @media(min-width:861px) and (max-width:1000px){.row small:first-child{flex:1 0 60%}#cnt{order:1}.ex{order:2;padding:6px 10px}}
@@ -101,7 +102,7 @@ textarea::placeholder{color:#586c95}textarea:focus{outline:0;border-color:var(--
 </div>
 <div class="yes" data-in="deep"><label><input type="checkbox" id="agree"><span>만 14세 이상이며, 접수한 글을 AI로 검토하고 90일 동안 보관하는 데 동의해요.</span></label>
 <details><summary>수집 및 이용 안내</summary><ul>
-<li><b>수집 항목</b>닉네임, 비밀번호, 아이디어 내용, 접수 횟수 확인을 위한 접속 정보. 비밀번호와 접속 정보는 알아볼 수 없게 바꾸어 저장해요.</li>
+<li><b>수집 항목</b>닉네임, 비밀번호, 아이디어 내용, 결과를 확인한 시각, 접수 횟수 확인을 위한 접속 정보. 비밀번호와 접속 정보는 알아볼 수 없게 바꾸어 저장해요.</li>
 <li><b>이용 목적</b>AI 심층진단과 결과 안내</li>
 <li><b>검토 방법</b>담당자가 아이디어 내용을 OpenAI의 챗GPT에 입력해 검토해요. OpenAI는 해외 기업이에요. 닉네임과 비밀번호는 입력하지 않아요.</li>
 <li><b>보관 기간</b>접수한 날부터 90일이 지나면 삭제해요. 결과보기에서 직접 삭제할 수도 있어요.</li>
@@ -111,9 +112,10 @@ textarea::placeholder{color:#586c95}textarea:focus{outline:0;border-color:var(--
 <p class="safe" id="safe"></p>
 </form>
 <div class="fin" id="fin" hidden tabindex="-1"><h2>접수가 완료되었어요</h2>
-<dl><dt>닉네임</dt><dd id="finN"></dd><dt>접수 일시</dt><dd id="finD"></dd></dl>
-<p id="finT"></p><p>비밀번호는 다시 알려 드릴 수 없어요. 닉네임과 함께 꼭 기억해 주세요.</p>
-<button class="sub" type="button" id="finGo">결과보기로 이동</button></div>
+<div class="later"><i class="t">⏰</i><b id="finT"></b></div>
+<dl><dt>닉네임</dt><dd id="finN"></dd><dt>접수 일시</dt><dd id="finD"></dd><dt>결과 확인</dt><dd id="finR"></dd></dl>
+<p>비밀번호는 다시 알려 드릴 수 없어요. 닉네임과 함께 꼭 기억해 주세요.</p>
+<button class="sub" type="button" id="finGo">AI 심층진단 결과보기로 이동</button></div>
 </div>
 <nav class="quick" aria-label="바로가기"><a href="#how">멘토기관 선택</a><a href="#program">지원 프로그램</a><a href="#score">평가 기준</a><a href="#check">제출 전 확인</a></nav>
 </div></section>
@@ -322,16 +324,17 @@ function basic(i){
  we:['책임멘토링: 부족한 항목을 함께 보완해요.','사업모델 컨설팅: 고객과 수익 구조를 구체화해요.','시제품 제작 지원: 아이디어를 제품으로 만들어 확인해요.']}}
 const count=()=>{$('cnt').textContent=$('txt').value.length+' / 600';mem(ses,'yu-idea',$('txt').value)};
 const NOTE='AI로 작성하고 담당자가 확인한 참고 의견이에요. 실제 평가 결과와는 관련이 없어요.';
-let last=SAMPLE,mode='quick',info={open:true,notice:'접수한 순서대로 검토해요. 결과가 등록되면 이 화면에서 확인할 수 있어요.'},me=null;
+let last=SAMPLE,mode='quick',info={open:true,wait_hours:24},me=null;
 function show(o,kind,by,k){last=o;draw(o);$('kind').textContent=kind;$('by').textContent=by;$('toDeep').hidden=k!=='quick';$('copy').hidden=k==='wait';$('by').classList.toggle('big',k==='wait');$('my').hidden=k!=='mine'&&k!=='wait'}
 const sample=()=>{me=null;show(SAMPLE,'AI 심층진단 예시',NOTE)};
 const when=t=>{const[y,m,d]=t.slice(0,10).split('-');return `${y}. ${+m}. ${+d}. ${t.slice(11,16)}`};
+const later=h=>`심층진단에는 시간이 필요해요. ${h}시간 이후에 다시 접속해 주세요.`;
 const bad=m=>{$('bad').textContent=m||'';$('bad').hidden=!m};
 
 /* ── 간단진단, AI 심층진단, 결과보기 전환 ── */
 const MODE={
 quick:['간단진단','아이디어를 입력하면 필요한 항목이 들어 있는지 바로 확인해 드려요.','간단진단하기','입력한 글은 저장하지 않아요. 이름, 연락처 등 개인정보는 입력하지 마세요.'],
-deep:['AI 심층진단','글을 접수하면 담당자가 AI로 검토해요. 결과는 바로 나오지 않으며, 닉네임과 비밀번호로 확인해요.','AI 심층진단하기','이름, 연락처, 학교명 등 개인정보는 입력하지 마세요. 특허 출원을 준비 중인 핵심 기술은 제외하고 적어 주세요.'],
+deep:['AI 심층진단','글을 접수하면 담당자가 AI로 자세히 검토해요. 결과는 닉네임과 비밀번호를 입력해 확인해요.','AI 심층진단하기','이름, 연락처, 학교명 등 개인정보는 입력하지 마세요. 특허 출원을 준비 중인 핵심 기술은 제외하고 적어 주세요.'],
 mine:['AI 심층진단 결과보기','접수할 때 정한 닉네임과 비밀번호를 입력해 주세요. 두 가지가 모두 일치해야 볼 수 있어요.','결과 확인하기','비밀번호를 5번 잘못 입력하면 10분 동안 확인할 수 없어요.']};
 const top=()=>{const y=$('note').getBoundingClientRect().top;if(innerWidth<861||y<70)scrollTo({top:scrollY+y-106})};
 function setMode(m,focus){mode=m;const c=MODE[m];
@@ -349,12 +352,12 @@ async function call(path,body){let q;
  const d=await q.json().catch(()=>null);if(!q.ok||!d)throw Error(d?.message||'요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.');return d}
 
 function mine(k){const L=me.items,x=L[k];
- $('pickr').hidden=L.length<2;$('pickr').innerHTML=L.map((y,i)=>`<button type="button" data-k="${i}" aria-pressed="${i===k}">${i+1}번째 글, ${y.status==='done'?'결과 등록':'검토 대기'}</button>`).join('');
+ $('pickr').hidden=L.length<2;$('pickr').innerHTML=L.map((y,i)=>`<button type="button" data-k="${i}" aria-pressed="${i===k}">${i+1}번째 글, ${y.status==='done'?'결과 등록':'진단 중'}</button>`).join('');
  $('myD').textContent=`${me.nick} 님이 ${when(x.created_at)}에 접수한 글`;$('myT').textContent=x.idea;$('del').dataset.id=x.id;const v=x.result;
  if(v)show({sum:v.summary,g:v.levels,good:v.good,fix:v.fix,look:v.check,we:v.support},'AI 심층진단 결과',NOTE,'mine');
- else show({sum:'검토를 기다리고 있어요',g:[]},'검토 대기',me.notice||info.notice,'wait')}
+ else show(x.late?{sum:'진단이 조금 늦어지고 있어요',g:[]}:{sum:later(me.wait),g:[]},'진단 중',x.late?'순서대로 진단하고 있어요. 조금 뒤에 다시 접속해 주세요.':`${when(x.ready_at)} 이후에 결과를 확인할 수 있어요.`,'wait')}
 async function load(nick,pw){const d=await call('results',{nickname:nick,password:pw});
- if(!d.items.length)throw Error('보관 중인 글이 없어요. 접수한 날부터 90일이 지난 글은 삭제해요.');me={nick,pw,items:d.items,notice:d.notice};mine(0)}
+ if(!d.items.length)throw Error('보관 중인 글이 없어요. 접수한 날부터 90일이 지난 글은 삭제해요.');me={nick,pw,items:d.items,wait:d.wait_hours};mine(0)}
 
 $('f').addEventListener('submit',async e=>{e.preventDefault();bad();
  const i=$('txt').value.trim(),n=$('nick').value.trim(),w=$('pw').value,need=(id,m)=>{bad(m);$(id).focus()};
@@ -366,7 +369,7 @@ $('f').addEventListener('submit',async e=>{e.preventDefault();bad();
  const b=$('run'),t=b.textContent;b.disabled=true;b.textContent=mode==='deep'?'접수하고 있어요':'확인하고 있어요';
  try{
   if(mode==='deep'){const d=await call('submit',{nickname:n,password:w,idea:i,agree:true});
-   $('finN').textContent=d.nickname;$('finD').textContent=when(d.created_at);$('finT').textContent=info.notice;
+   $('finN').textContent=d.nickname;$('finD').textContent=when(d.created_at);$('finR').textContent=when(d.ready_at)+' 이후';$('finT').textContent=later(d.wait_hours);
    $('txt').value='';count();$('pw').value='';$('agree').checked=false;$('f').hidden=true;$('fin').hidden=false;$('fin').focus({preventScroll:true});top()}
   else{await load(n,w);$('pw').value='';$('out').scrollIntoView()}}
  catch(x){bad(x.message)}finally{b.disabled=false;b.textContent=t}});

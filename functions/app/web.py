@@ -11,6 +11,7 @@ import hmac
 import io
 import json
 import logging
+import os
 import secrets as pysecrets
 import time
 
@@ -453,7 +454,7 @@ async def unanswered():
 
 # ====================================================================== 관리 — 설정
 EDITABLE = ("chatbot_enabled", "org_name", "program_name", "welcome", "notice", "contact", "answer_mode",
-            "idea_enabled", "idea_daily_limit", "idea_notice")
+            "idea_enabled", "idea_daily_limit", "idea_wait_hours")
 
 
 @app.get("/api/admin/settings", dependencies=[Depends(require_admin)])
@@ -476,11 +477,12 @@ async def save_settings(payload: dict):
     vals = {k: v for k, v in payload.items() if k in EDITABLE}
     if "answer_mode" in vals and vals["answer_mode"] not in ("auto", "guide"):
         vals.pop("answer_mode")
-    if "idea_daily_limit" in vals:
-        try:
-            vals["idea_daily_limit"] = max(0, min(1000, int(vals["idea_daily_limit"])))
-        except (TypeError, ValueError):
-            vals.pop("idea_daily_limit")
+    for k, low, high in (("idea_daily_limit", 0, 1000), ("idea_wait_hours", 1, 336)):
+        if k in vals:
+            try:
+                vals[k] = max(low, min(high, int(vals[k])))
+            except (TypeError, ValueError):
+                vals.pop(k)
     if vals:
         store.settings_update(vals)
     return {"ok": True}
@@ -502,8 +504,8 @@ def ideas():
 
 
 @app.get("/api/admin/ideas/prompt", dependencies=[Depends(require_admin)])
-def ideas_prompt():
-    return idea.review_prompt()
+def ideas_prompt(id: str = ""):
+    return idea.review_prompt(id)
 
 
 @app.post("/api/admin/ideas/import", dependencies=[Depends(require_admin)])
@@ -539,8 +541,51 @@ async def change_password(payload: dict):
         raise HTTPException(400, "현재 비밀번호가 맞지 않습니다.")
     if len(new) < 8:
         raise HTTPException(400, "새 비밀번호는 8자 이상으로 정해 주세요.")
+    _set_admin_password(new)
+    return {"ok": True}
+
+
+def _set_admin_password(new: str) -> None:
     salt = pysecrets.token_hex(16)
     store.secrets_update({"admin_pw_hash": _hash_pw(new, salt), "admin_pw_salt": salt})
+
+
+# 비밀번호를 잊었을 때 — 확인 코드를 DB에만 적어 두고 화면에는 보여 주지 않음.
+# Firebase 콘솔에 들어갈 수 있는 프로젝트 소유자만 코드를 읽을 수 있으므로 본인 확인이 됨
+RESET_DOC, RESET_MIN, RESET_TRY = "password_reset", 30, 30
+
+
+def _reset_rec() -> dict | None:
+    r = store.store().get("config", RESET_DOC)
+    return r if r and time.time() - float(r.get("ts") or 0) < RESET_MIN * 60 else None
+
+
+@app.post("/api/admin/reset/start", dependencies=[Depends(_same_site)])
+def reset_start():
+    if not _reset_rec():  # 유효한 코드가 있으면 그대로 둠(다른 사람이 눌러 코드를 바꿔 버리지 못하게 함)
+        code = "".join(pysecrets.choice("ABCDEFGHJKMNPQRSTUVWXYZ23456789") for _ in range(12))
+        store.store().set("config", RESET_DOC, {"code": "-".join((code[:4], code[4:8], code[8:])), "ts": time.time(), "tries": 0,
+                                                "expires_at": store.kst_after(RESET_MIN * 60)})
+    pid = os.environ.get("GOOGLE_CLOUD_PROJECT") or os.environ.get("GCLOUD_PROJECT") or "yutech-moduui-chat"
+    return {"url": f"https://console.firebase.google.com/project/{pid}/firestore/databases/-default-/data/~2Fconfig~2F{RESET_DOC}", "minutes": RESET_MIN}
+
+
+@app.post("/api/admin/reset/finish", dependencies=[Depends(_same_site)])
+def reset_finish(payload: dict):
+    code = "".join(ch for ch in str(payload.get("code", "")).upper() if ch.isalnum())
+    new = str(payload.get("new", ""))
+    if len(new) < 8:
+        raise HTTPException(400, "새 비밀번호는 8자 이상으로 정해 주세요.")
+    if not _reset_rec():
+        raise HTTPException(400, "확인 코드의 유효 시간이 지났습니다. 코드를 다시 만들어 주세요.")
+    store.store().increment("config", RESET_DOC, "tries")  # 먼저 세고 비교함
+    r = _reset_rec() or {}
+    if int(r.get("tries") or 0) > RESET_TRY:
+        raise HTTPException(429, f"확인 코드를 여러 번 잘못 입력했습니다. {RESET_MIN}분 뒤에 코드를 다시 만들어 주세요.")
+    if not r.get("code") or not hmac.compare_digest(code, r["code"].replace("-", "")):
+        raise HTTPException(400, "확인 코드가 맞지 않습니다.")
+    _set_admin_password(new)
+    store.store().delete("config", RESET_DOC)
     return {"ok": True}
 
 

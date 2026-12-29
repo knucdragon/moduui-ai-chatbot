@@ -259,3 +259,6 @@ ol.steps li::before {
 .i-p { margin-top: 8px; }
 .i-p ul { margin: 2px 0 0; padding-left: 18px; }
 .i-err { margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: #fff0f0; color: #c62828; font-weight: 600; }
+.stats.i-stats { grid-template-columns: repeat(4, 1fr); }
+.i-step > .btn.block { margin-top: 0; }
+@media (max-width: 480px) { .stats.i-stats { grid-template-columns: repeat(2, 1fr); } }

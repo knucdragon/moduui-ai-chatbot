@@ -218,11 +218,54 @@ def test_edit_and_back_to_wait(c, admin):
 
 
 def test_admin_settings(admin):
-    admin.post("/api/admin/settings", json={"idea_daily_limit": "80", "idea_enabled": True, "idea_notice": "금요일마다 등록해요."})
+    admin.post("/api/admin/settings", json={"idea_daily_limit": "80", "idea_enabled": True, "idea_wait_hours": "48"})
     s = admin.get("/api/admin/settings").json()
-    assert s["idea_daily_limit"] == 80 and s["idea_notice"] == "금요일마다 등록해요."
+    assert s["idea_daily_limit"] == 80 and s["idea_wait_hours"] == 48
     admin.post("/api/admin/settings", json={"idea_daily_limit": "abc"})
     assert admin.get("/api/admin/settings").json()["idea_daily_limit"] == 80
+
+
+def test_wait_message_and_late_mark(c, admin):
+    d = submit(c).json()
+    assert d["wait_hours"] == 24 and d["ready_at"] > d["created_at"]
+    x = look(c).json()["items"][0]
+    assert x["late"] is False and x["ready_at"] == d["ready_at"]
+    i = rid(admin)
+    store.store().set("idea_reviews", i, {"ts": time.time() - 25 * 3600}, merge=True)
+    assert look(c).json()["items"][0]["late"] is True and admin.get("/api/admin/ideas").json()["items"][0]["late"] is True
+    store.settings_update({"idea_wait_hours": 48})
+    assert look(c).json()["items"][0]["late"] is False and c.get("/api/idea/info").json()["wait_hours"] == 48
+
+
+def test_admin_sees_whether_result_was_viewed(c, admin):
+    submit(c)
+    i = rid(admin)
+    row = lambda: admin.get("/api/admin/ideas").json()["items"][0]  # noqa: E731
+    look(c)
+    admin.post("/api/admin/ideas/import", json={"text": answer((i, {}))})
+    look(c)
+    assert row()["seen"] == 0  # 등록하기 전에 들어온 것은 결과를 본 것이 아님
+    admin.post("/api/admin/ideas/publish", json={"ids": [i]})
+    assert row()["seen"] == 0 and row()["seen_first"] == ""
+    look(c, pw="wrong-pw")
+    assert row()["seen"] == 0  # 비밀번호가 틀리면 세지 않음
+    look(c), look(c)
+    assert row()["seen"] == 2 and row()["seen_first"] and row()["seen_last"]
+    assert "seen" not in look(c).text  # 도전자에게는 알리지 않는 항목
+    r = row()["result"]
+    admin.post(f"/api/admin/ideas/{i}", json=r)
+    assert row()["seen"] == 3  # 내용이 그대로면 유지
+    admin.post(f"/api/admin/ideas/{i}", json={**r, "summary": "고친 총평이에요."})
+    assert row()["seen"] == 0  # 고친 내용은 아직 보지 않은 것으로 표시
+
+
+def test_prompt_for_one(c, admin):
+    submit(c)
+    submit(c, "다른사람", "other-pw", "학교 앞 분식집 주문을 모아 받는 앱을 만들고자 하는 아이디어예요.")
+    i = [x["id"] for x in admin.get("/api/admin/ideas").json()["items"] if x["nickname"] == "다른사람"][0]
+    p = admin.get(f"/api/admin/ideas/prompt?id={i}").json()
+    assert p["count"] == 1 and "분식집" in p["text"] and TEXT not in p["text"]
+    assert admin.get("/api/admin/ideas/prompt?id=zzzz").status_code == 404
 
 
 def test_old_realtime_address_is_gone(c):

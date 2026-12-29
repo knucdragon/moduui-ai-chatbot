@@ -13,6 +13,7 @@ Firestore 구조
 - idea_people/{닉네임 해시}  심층진단 닉네임과 비밀번호 해시
 - idea_fail/{닉네임 해시-시간대}  비밀번호 오류 횟수(잠금용)
 - idea_usage/{날짜}  심층진단 접수 건수
+- config/password_reset  관리자 비밀번호 재설정 코드(30분 동안만 유효) — Firebase 콘솔에서 소유자만 볼 수 있음
 """
 from __future__ import annotations
 
@@ -31,6 +32,10 @@ KST = timezone(timedelta(hours=9))
 
 def now_kst() -> str:
     return datetime.now(KST).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def kst_after(sec: float) -> str:
+    return (datetime.now(KST) + timedelta(seconds=sec)).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def today_kst() -> str:
@@ -261,7 +266,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "kb_version": 0,
     "idea_enabled": True,  # AI 심층진단 접수 여부
     "idea_daily_limit": 50,  # AI 심층진단 하루 최대 접수 건수
-    "idea_notice": "접수한 순서대로 검토해요. 결과가 등록되면 이 화면에서 확인할 수 있어요.",
+    "idea_wait_hours": 24,  # 접수한 뒤 결과를 확인하러 오라고 안내할 시간
 }
 
 _cache: dict[str, tuple[float, Any]] = {}

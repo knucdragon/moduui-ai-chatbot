@@ -55,6 +55,30 @@ async function doLogin() {
 $("#loginBtn").onclick = doLogin;
 $("#pw").addEventListener("keydown", (e) => e.key === "Enter" && doLogin());
 
+/* 비밀번호 재설정: 확인 코드는 서버가 DB에만 적어 두므로 Firebase 소유자만 볼 수 있음 */
+$("#forgot").onclick = async () => {
+  try {
+    const r = await api("/api/admin/reset/start", { json: {} });
+    $("#rLink").href = r.url;
+    $("#rMin").textContent = r.minutes;
+    $("#reset").classList.remove("hidden");
+    $("#forgot").classList.add("hidden");
+  } catch (e) { toast(e.message, 4000); }
+};
+$("#rBtn").onclick = async () => {
+  const say = (m) => ($("#rMsg").innerHTML = m ? `<div class="i-err">${esc(m)}</div>` : "");
+  say("");
+  if ($("#rNew").value !== $("#rNew2").value) return say("새 비밀번호 두 칸의 내용이 서로 다릅니다.");
+  try {
+    await api("/api/admin/reset/finish", { json: { code: $("#rCode").value, new: $("#rNew").value } });
+    ["#rCode", "#rNew", "#rNew2"].forEach((i) => ($(i).value = ""));
+    $("#reset").classList.add("hidden");
+    $("#forgot").classList.remove("hidden");
+    toast("비밀번호를 바꿨습니다. 새 비밀번호로 로그인해 주세요.", 4000);
+    $("#pw").focus();
+  } catch (e) { say(e.message); }
+};
+
 /* ------------------------------------------------------------ 탭 */
 const TITLES = {
   home: ["홈", "AI 상담 현황"],
@@ -350,50 +374,31 @@ async function ideas() {
   const d = await api("/api/admin/ideas");
   const by = (s) => d.items.filter((x) => x.status === s);
   const wait = by("wait"), draft = by("draft"), done = by("done").reverse();
-  const n = Math.min(wait.length, d.batch);
-  const item = (x, btns) => `<div class="item"><div class="title">${esc(x.nickname)} <span class="muted">접수 ${esc(x.created_at.slice(0, 16))}${x.published_at ? ` · 등록 ${esc(x.published_at.slice(0, 16))}` : ""}</span></div>
+  const seen = done.filter((x) => x.seen);
+  const at = (t) => `${+t.slice(5, 7)}월 ${+t.slice(8, 10)}일 ${t.slice(11, 16)}`;
+  const mark = (x) => (x.status === "done"
+    ? (x.seen ? `<span class="chip green">도전자 확인 ${at(x.seen_last)}${x.seen > 1 ? ` · ${x.seen}회` : ""}</span>` : '<span class="chip orange">도전자 확인 전</span>')
+    : x.late ? `<span class="chip red">${d.wait_hours}시간 지남</span>` : "");
+  const item = (x, btns) => `<div class="item"><div class="title">${esc(x.nickname)} ${mark(x)}</div>
+    <div class="meta">접수 ${at(x.created_at)}${x.published_at ? ` · 결과 등록 ${at(x.published_at)}` : ""}</div>
     <div class="summary i-text">${esc(x.idea)}</div>${resultHtml(x.result)}<div class="row wrap-row" style="margin-top:10px">${btns}</div></div>`;
   const b = (act, x, label, cls = "gray") => `<button class="btn ${cls} sm" data-act="${act}" data-id="${x.id}">${label}</button>`;
+  const n = Math.min(wait.length, d.batch);
   view.innerHTML = `
-    <div class="card"><div class="stats">
-      <div class="stat ${wait.length ? "alert" : ""}"><div class="n">${wait.length}</div><div class="l">검토 대기</div></div>
-      <div class="stat ${draft.length ? "alert" : ""}"><div class="n">${draft.length}</div><div class="l">확인 후 등록</div></div>
-      <div class="stat"><div class="n">${done.length}</div><div class="l">등록 완료</div></div>
+    <div class="card"><div class="stats i-stats">
+      <div class="stat ${wait.length ? "alert" : ""}"><div class="n">${wait.length}</div><div class="l">진단 대기</div></div>
+      <div class="stat ${draft.length ? "alert" : ""}"><div class="n">${draft.length}</div><div class="l">등록 전 확인</div></div>
+      <div class="stat"><div class="n">${done.length}</div><div class="l">결과 등록</div></div>
+      <div class="stat"><div class="n">${seen.length}</div><div class="l">도전자 확인</div></div>
     </div></div>
-    <div class="card">
-      <h2><span class="emoji">🤖</span>챗GPT로 검토하기</h2>
-      ${wait.length ? `
-      <div class="i-step"><b>1. 요청문 복사</b><div class="muted">오래 기다린 순서로 ${d.batch}건씩 묶습니다. 닉네임은 넣지 않습니다.</div>
-        <button class="btn sm" id="iCopy">대기 중인 글 ${n}건 요청문 복사</button></div>
-      <div class="i-step"><b>2. 챗GPT에 붙여넣기</b><div class="muted">‘임시 채팅’으로 바꾼 뒤 붙여 넣어 주세요. 도전자의 글이 대화 기록에 남지 않고 학습에도 쓰이지 않습니다.</div>
-        <a class="btn gray sm" href="https://chatgpt.com/" target="_blank" rel="noopener">챗GPT 열기</a></div>
-      <div class="i-step"><b>3. 답변 붙여넣기</b><div class="muted">답변에 나온 코드 블록의 ‘복사’를 눌러 아래에 붙여 넣으면 글마다 나누어 저장합니다. 아직 도전자에게는 보이지 않습니다.</div>
-        <textarea id="iPaste" class="input" style="min-height:110px" placeholder="챗GPT 답변을 붙여 넣어 주세요"></textarea>
-        <button class="btn sm" id="iSave">답변 저장</button><div id="iMsg"></div></div>`
-      : '<div class="empty"><span class="emoji">📭</span>검토를 기다리는 글이 없습니다</div>'}
-    </div>
-    ${draft.length ? `<div class="card"><h2><span class="emoji">✅</span>확인 후 등록 <span class="right"><button class="btn sm" id="iAll">모두 등록</button></span></h2>
+    ${draft.length ? `<div class="card"><h2><span class="emoji">✅</span>등록 전 확인 <span class="right"><button class="btn sm" id="iAll">모두 등록</button></span></h2>
       <p class="muted" style="margin-top:0">내용을 확인하고 등록해 주세요. 등록하면 닉네임과 비밀번호를 입력한 본인에게만 보입니다.</p>
-      <div class="list">${draft.map((x) => item(x, b("pub", x, "등록", "") + b("edit", x, "수정") + b("wait", x, "다시 검토") + b("del", x, "삭제", "red"))).join("")}</div></div>` : ""}
-    ${wait.length ? `<div class="card"><h2><span class="emoji">⏳</span>검토 대기</h2><div class="list">${wait.map((x) => item(x, b("edit", x, "직접 작성") + b("del", x, "삭제", "red"))).join("")}</div></div>` : ""}
-    ${done.length ? `<div class="card"><h2><span class="emoji">📬</span>등록 완료</h2><div class="list">${done.map((x) => item(x, b("edit", x, "수정") + b("wait", x, "등록 취소") + b("del", x, "삭제", "red"))).join("")}</div></div>` : ""}
+      <div class="list">${draft.map((x) => item(x, b("pub", x, "등록", "") + b("edit", x, "수정") + b("wait", x, "다시 진단") + b("del", x, "삭제", "red"))).join("")}</div></div>` : ""}
+    <div class="card"><h2><span class="emoji">⏳</span>진단 대기 ${wait.length > 1 ? `<span class="right"><button class="btn sm" id="iBatch">${n}건 한꺼번에 진단하기</button></span>` : ""}</h2>
+      ${wait.length ? `<div class="list">${wait.map((x) => item(x, b("ask", x, "진단하기", "") + b("edit", x, "직접 작성") + b("del", x, "삭제", "red"))).join("")}</div>` : '<div class="empty"><span class="emoji">📭</span>진단을 기다리는 글이 없습니다</div>'}</div>
+    ${done.length ? `<div class="card"><h2><span class="emoji">📬</span>결과 등록</h2><div class="list">${done.map((x) => item(x, b("edit", x, "수정") + b("wait", x, "등록 취소") + b("del", x, "삭제", "red"))).join("")}</div></div>` : ""}
     <p class="muted" style="text-align:center">접수한 글은 ${d.keep_days}일이 지나면 자동으로 지워집니다.</p>`;
-
-  if ($("#iCopy")) $("#iCopy").onclick = async () => {
-    const p = await api("/api/admin/ideas/prompt");
-    try { await navigator.clipboard.writeText(p.text); toast(`요청문 ${p.count}건을 복사했습니다. 챗GPT에 붙여 넣어 주세요.`, 4000); }
-    catch (e) { openSheet(`<div class="card"><h2>요청문</h2><p class="muted">자동으로 복사하지 못했습니다. 아래 내용을 모두 선택해 복사해 주세요.</p><textarea class="input" style="min-height:260px" readonly>${esc(p.text)}</textarea></div>`); }
-  };
-  if ($("#iSave")) $("#iSave").onclick = async () => {
-    const text = $("#iPaste").value.trim();
-    if (!text) return toast("챗GPT 답변을 붙여 넣어 주세요");
-    try {
-      const r = await api("/api/admin/ideas/import", { json: { text } });
-      const fail = r.failed.map((f) => `${f.nickname || f.id}: ${f.reason}`);
-      if (r.saved) { await ideas(); updateBadge(); toast(`${r.saved}건을 저장했습니다. 내용을 확인하고 등록해 주세요.`, 4000); }
-      if (fail.length) $("#iMsg") ? ($("#iMsg").innerHTML = `<div class="i-err">${r.saved ? "일부는 저장하지 못했습니다." : "저장하지 못했습니다."}<br>${fail.map(esc).join("<br>")}</div>`) : toast("저장하지 못한 글: " + fail.join(", "), 6000);
-    } catch (e) { if (e.message !== "로그인 필요") $("#iMsg").innerHTML = `<div class="i-err">${esc(e.message)}</div>`; }
-  };
+  if ($("#iBatch")) $("#iBatch").onclick = () => askGpt("");
   const pub = async (ids) => {
     const r = await api("/api/admin/ideas/publish", { json: { ids } });
     toast(`${r.published}건을 등록했습니다`);
@@ -404,9 +409,10 @@ async function ideas() {
     const id = el.dataset.id, x = d.items.find((i) => i.id === id), act = el.dataset.act;
     try {
       if (act === "pub") return await pub([id]);
+      if (act === "ask") return await askGpt(id);
       if (act === "edit") return editIdea(x, d.programs);
       if (act === "wait") {
-        if (!confirm("검토 결과를 지우고 ‘검토 대기’로 되돌릴까요?")) return;
+        if (!confirm("검토 결과를 지우고 ‘진단 대기’로 되돌릴까요?")) return;
         await api(`/api/admin/ideas/${id}/wait`, { method: "POST" });
       } else {
         if (!confirm(`${x.nickname} 님의 글을 삭제할까요? 되돌릴 수 없습니다.`)) return;
@@ -415,6 +421,39 @@ async function ideas() {
       ideas(); updateBadge();
     } catch (e) { toast(e.message, 4000); }
   }));
+}
+
+/* 진단하기: 요청문 복사 → 챗GPT → 답변 붙여넣기 */
+async function askGpt(id) {
+  const p = await api("/api/admin/ideas/prompt" + (id ? "?id=" + encodeURIComponent(id) : ""));
+  openSheet(`<div class="card"><h2><span class="emoji">🔎</span>글 ${p.count}건 진단하기</h2>
+    <div class="i-step"><b>1. 챗GPT에 맡기기</b><div class="muted">버튼을 누르면 진단 요청문이 복사되고 챗GPT가 새 창으로 열립니다. ‘임시 채팅’을 켜고 붙여 넣은 뒤(Ctrl+V) 보내 주세요.</div>
+      <button class="btn block" id="gGo">요청문 복사하고 챗GPT 열기</button></div>
+    <div class="i-step"><b>2. 답변 가져오기</b><div class="muted">챗GPT 답변에 나온 코드 블록의 ‘복사’를 누르고, 이 화면으로 돌아와 아래 칸에 붙여 넣어 주세요. 붙여 넣으면 바로 정리됩니다.</div>
+      <textarea id="gIn" class="input" style="min-height:120px" placeholder="챗GPT 답변을 여기에 붙여 넣어 주세요"></textarea>
+      <button class="btn gray sm" id="gSave">답변 정리하기</button><div id="gMsg"></div></div>
+    <div class="i-step"><b>3. 확인하고 등록하기</b><div class="muted">정리된 결과를 확인한 뒤 ‘등록’을 누르면 도전자가 볼 수 있습니다.</div></div></div>`);
+  $("#gGo").onclick = async () => {
+    const w = navigator.clipboard ? navigator.clipboard.writeText(p.text) : Promise.reject();
+    window.open("https://chatgpt.com/", "_blank", "noopener");
+    try { await w; $("#gGo").textContent = "복사했습니다. 챗GPT에 붙여 넣어 주세요"; }
+    catch (e) { $("#gMsg").innerHTML = `<div class="i-err">자동으로 복사하지 못했습니다. 아래 요청문을 모두 선택해 복사해 주세요.</div><textarea class="input" readonly style="min-height:160px;margin-top:8px">${esc(p.text)}</textarea>`; }
+  };
+  const save = async () => {
+    const text = $("#gIn").value.trim(), say = (m) => ($("#gMsg").innerHTML = `<div class="i-err">${m}</div>`);
+    if (!text) return say("챗GPT 답변을 붙여 넣어 주세요.");
+    try {
+      const r = await api("/api/admin/ideas/import", { json: { text } });
+      const fail = r.failed.map((f) => esc(`${f.nickname || f.id}: ${f.reason}`));
+      if (r.saved) { await ideas(); updateBadge(); }
+      if (fail.length) return say(`${r.saved ? `${r.saved}건은 정리했고, 나머지는 정리하지 못했습니다.` : "정리하지 못했습니다."}<br>${fail.join("<br>")}`);
+      closeSheet();
+      window.scrollTo(0, 0);
+      toast(`${r.saved}건을 정리했습니다. 확인하고 등록해 주세요.`, 4000);
+    } catch (e) { if (e.message !== "로그인 필요") say(esc(e.message)); }
+  };
+  $("#gSave").onclick = save;
+  $("#gIn").addEventListener("paste", () => setTimeout(save, 50));
 }
 
 function editIdea(x, programs) {
@@ -480,8 +519,8 @@ async function settingsView() {
       <h2><span class="emoji">💡</span>AI 심층진단 <span class="right">${s.idea_enabled ? '<span class="chip green">접수 중</span>' : '<span class="chip">접수 중지</span>'}</span></h2>
       <div class="row"><div class="grow"><b>새 글 접수</b><div class="muted">꺼도 이미 접수한 분은 결과를 볼 수 있습니다</div></div><label class="switch"><input type="checkbox" id="i_on" ${s.idea_enabled ? "checked" : ""}><span></span></label></div>
       <div class="field"><label>하루 최대 접수 건수(오늘 ${esc(String(s.idea_used_today))}건 접수)</label><input id="i_limit" class="input" type="number" min="0" max="1000" value="${esc(String(s.idea_daily_limit))}"></div>
-      <div class="field"><label>결과를 기다리는 분께 보여 줄 안내</label><textarea id="i_notice" class="input">${esc(s.idea_notice)}</textarea>
-      <div class="help">예) 매주 금요일에 결과를 등록해요. 아래 저장 버튼을 눌러야 적용됩니다.</div></div>
+      <div class="field"><label>결과 확인 안내 시간(시간)</label><input id="i_hours" class="input" type="number" min="1" max="336" value="${esc(String(s.idea_wait_hours))}">
+      <div class="help">접수한 분께 ‘심층진단에는 시간이 필요해요. ${esc(String(s.idea_wait_hours))}시간 이후에 다시 접속해 주세요.’라고 안내합니다. 아래 저장 버튼을 눌러야 적용됩니다.</div></div>
     </div>
     <button class="btn block" id="saveBtn" style="margin-bottom:12px">저장</button>
     <div class="card">
@@ -501,7 +540,7 @@ async function settingsView() {
         chatbot_enabled: $("#s_on").checked, notice: $("#s_notice").value, welcome: $("#s_welcome").value,
         contact: $("#s_contact").value, org_name: $("#s_org").value, program_name: $("#s_program").value,
         answer_mode: (view.querySelector('input[name="s_mode"]:checked') || {}).value || "auto",
-        idea_enabled: $("#i_on").checked, idea_daily_limit: $("#i_limit").value, idea_notice: $("#i_notice").value,
+        idea_enabled: $("#i_on").checked, idea_daily_limit: $("#i_limit").value, idea_wait_hours: $("#i_hours").value,
       },
     });
     toast("저장했습니다 — 다음 질문부터 적용");

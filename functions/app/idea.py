@@ -4,7 +4,7 @@
 1. 방문자: 닉네임·비밀번호·아이디어 접수(status=wait)
 2. 담당자: 관리자 화면에서 요청문을 복사해 챗GPT 대화창에 붙여 넣고, 답변을 다시 붙여 넣음(status=draft)
 3. 담당자: 내용을 확인·수정한 뒤 등록(status=done)
-4. 방문자: 닉네임과 비밀번호가 모두 맞으면 자기 글과 결과만 봄
+4. 방문자: 닉네임과 비밀번호가 모두 맞으면 자기 글과 결과만 봄. 결과를 본 시각은 담당자 화면에 표시함
 
 - 간단진단은 브라우저 안에서만 처리하므로 서버로 오지 않음
 - 서버는 AI를 부르지 않음(API 비용 없음)
@@ -21,6 +21,7 @@ import secrets as pysecrets
 import time
 import unicodedata
 from collections import defaultdict, deque
+from datetime import datetime
 
 from . import store
 
@@ -133,6 +134,21 @@ def daily_limit() -> int:
         return 50
 
 
+def wait_hours() -> int:
+    try:
+        return max(1, min(336, int(store.setting("idea_wait_hours"))))
+    except (TypeError, ValueError):
+        return 24
+
+
+def _ready_at(r: dict) -> str:
+    return datetime.fromtimestamp(float(r["ts"]) + wait_hours() * 3600, store.KST).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _late(r: dict) -> bool:
+    return time.time() - float(r["ts"]) > wait_hours() * 3600
+
+
 def used_today() -> int:
     return int((store.store().get(USAGE, store.today_kst()) or {}).get("total") or 0)
 
@@ -171,7 +187,7 @@ def purge() -> None:
 # ====================================================================== 방문자
 def info() -> dict:
     purge()
-    return {"open": bool(store.setting("idea_enabled")), "notice": store.setting("idea_notice"), "keep_days": KEEP_DAYS}
+    return {"open": bool(store.setting("idea_enabled")), "wait_hours": wait_hours(), "keep_days": KEEP_DAYS}
 
 
 def submit(nickname: object, password: object, text: object, agree: object, ip: str) -> dict:
@@ -214,7 +230,7 @@ def submit(nickname: object, password: object, text: object, agree: object, ip: 
         pass
     s.increment(USAGE, today, "total")
     s.increment(USAGE, today, ipk)
-    return {"nickname": row["nick"], "created_at": row["created_at"]}
+    return {"nickname": row["nick"], "created_at": row["created_at"], "ready_at": _ready_at(row), "wait_hours": wait_hours()}
 
 
 def _enter(nickname: object, password: object, ip: str) -> str:
@@ -243,9 +259,18 @@ def results(nickname: object, password: object, ip: str) -> dict:
     out = []
     for rid, r in rows:
         done = r["status"] == "done"
+        if done:
+            _mark_seen(rid, r)
         out.append({"id": rid, "idea": r["idea"], "created_at": r["created_at"], "status": "done" if done else "wait",
-                    "result": r["result"] if done else None})
-    return {"items": out, "notice": store.setting("idea_notice")}
+                    "result": r["result"] if done else None, "ready_at": _ready_at(r), "late": _late(r)})
+    return {"items": out, "wait_hours": wait_hours()}
+
+
+def _mark_seen(rid: str, r: dict) -> None:
+    """도전자가 등록된 결과를 열어 본 시각과 횟수를 남김."""
+    now = store.now_kst()
+    store.store().set(REVIEWS, rid, {"seen_first": r.get("seen_first") or now, "seen_last": now}, merge=True)
+    store.store().increment(REVIEWS, rid, "seen")
 
 
 def remove_mine(nickname: object, password: object, rid: object, ip: str) -> dict:
@@ -267,17 +292,21 @@ def _rows() -> list[tuple[str, dict]]:
 def admin_list() -> dict:
     purge()
     rows = [{"id": i, "nickname": r["nick"], "idea": r["idea"], "status": r["status"], "result": r["result"],
-             "created_at": r["created_at"], "published_at": r.get("published_at", "")} for i, r in _rows()]
-    return {"items": rows, "batch": BATCH, "programs": PROGRAMS, "keep_days": KEEP_DAYS}
+             "created_at": r["created_at"], "published_at": r.get("published_at", ""), "late": r["status"] != "done" and _late(r),
+             "seen": int(r.get("seen") or 0), "seen_first": r.get("seen_first", ""), "seen_last": r.get("seen_last", "")} for i, r in _rows()]
+    return {"items": rows, "batch": BATCH, "programs": PROGRAMS, "keep_days": KEEP_DAYS, "wait_hours": wait_hours()}
 
 
 def waiting() -> int:
     return len(store.store().where(REVIEWS, "status", "wait"))
 
 
-def review_prompt() -> dict:
-    """대기 중인 글을 오래된 순서로 묶어 챗GPT에 붙여 넣을 요청문을 만듦. 닉네임은 넣지 않음."""
-    rows = [(i, r) for i, r in _rows() if r["status"] == "wait"][:BATCH]
+NOT_SEEN = {"seen": 0, "seen_first": "", "seen_last": ""}
+
+
+def review_prompt(rid: str = "") -> dict:
+    """대기 중인 글을 챗GPT에 붙여 넣을 요청문으로 만듦. 번호를 주면 그 글만, 없으면 오래된 순서로 묶음. 닉네임은 넣지 않음."""
+    rows = [(i, r) for i, r in _rows() if r["status"] == "wait" and rid in ("", i)][:BATCH]
     if not rows:
         raise IdeaError("검토를 기다리는 글이 없습니다.", 404)
     body = "\n\n".join(f'<글 id="{i}">\n{re.sub(r"</?글[^>]*>", "", r["idea"])}\n</글>' for i, r in rows)
@@ -364,7 +393,10 @@ def _need(rid: str) -> dict:
 
 def save_result(rid: str, result: dict) -> dict:
     r = _need(rid)
-    store.store().set(REVIEWS, rid, {"result": _clean(result), "status": "done" if r["status"] == "done" else "draft"}, merge=True)
+    new = {"result": _clean(result), "status": "done" if r["status"] == "done" else "draft"}
+    if new["result"] != r["result"]:
+        new.update(NOT_SEEN)  # 고친 내용은 도전자가 아직 보지 않은 것으로 봄
+    store.store().set(REVIEWS, rid, new, merge=True)
     return {"ok": True}
 
 
@@ -380,7 +412,7 @@ def publish(ids: list) -> dict:
 
 def back_to_wait(rid: str) -> dict:
     _need(rid)
-    store.store().set(REVIEWS, rid, {"status": "wait", "result": None, "published_at": ""}, merge=True)
+    store.store().set(REVIEWS, rid, {"status": "wait", "result": None, "published_at": "", **NOT_SEEN}, merge=True)
     return {"ok": True}
 
 
