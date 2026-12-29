@@ -8,7 +8,9 @@
       { "source": "/admin", "destination": "/admin.html" }
     ],
     "headers": [
-      { "source": "**/*.@(js|css|html)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+      { "source": "**/*.@(js|css|html)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+      { "source": "/idea", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+      { "source": "/admin", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
     ]
   },
   "functions": [
