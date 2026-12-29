@@ -157,16 +157,37 @@ async def public_config():
             "mode": "ai" if chat.use_ai() else "guide"}
 
 
-# ====================================================================== 아이디어 진단(공개 페이지 /idea)
-@app.post("/api/idea")
-async def idea_api(payload: dict, request: Request):
-    # 다른 웹사이트가 이 주소를 불러 관리자 비용을 쓰지 못하게 함
+# ====================================================================== AI 심층진단(공개 페이지 /idea)
+def _same_site(request: Request) -> None:
+    # 다른 웹사이트가 이 주소를 몰래 부르지 못하게 함
     if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
         raise HTTPException(403, "허용되지 않은 요청입니다.")
-    try:
-        return await idea.review(str(payload.get("idea", "")), _ip(request))
-    except idea.IdeaError as e:
-        return JSONResponse({"code": e.code, "message": str(e)}, status_code=e.status)
+
+
+@app.exception_handler(idea.IdeaError)
+async def _idea_error(_: Request, e: idea.IdeaError):
+    return JSONResponse({"message": str(e), "detail": str(e)}, status_code=e.status)
+
+
+# 비밀번호 계산이 다른 요청을 막지 않도록 아래 주소는 별도 스레드에서 처리함(async를 쓰지 않음)
+@app.get("/api/idea/info")
+def idea_info():
+    return idea.info()
+
+
+@app.post("/api/idea/submit", dependencies=[Depends(_same_site)])
+def idea_submit(payload: dict, request: Request):
+    return idea.submit(payload.get("nickname"), payload.get("password"), payload.get("idea"), payload.get("agree"), _ip(request))
+
+
+@app.post("/api/idea/results", dependencies=[Depends(_same_site)])
+def idea_results(payload: dict, request: Request):
+    return idea.results(payload.get("nickname"), payload.get("password"), _ip(request))
+
+
+@app.post("/api/idea/remove", dependencies=[Depends(_same_site)])
+def idea_remove(payload: dict, request: Request):
+    return idea.remove_mine(payload.get("nickname"), payload.get("password"), payload.get("id"), _ip(request))
 
 
 # ====================================================================== 관리자 인증
@@ -247,6 +268,7 @@ async def overview():
         "kb_docs": len(knowledge.list_docs()),
         "mentees": mentees.stats(),
         "chatbot_enabled": store.setting("chatbot_enabled"),
+        "idea_wait": idea.waiting(),
     }
 
 
@@ -431,7 +453,7 @@ async def unanswered():
 
 # ====================================================================== 관리 — 설정
 EDITABLE = ("chatbot_enabled", "org_name", "program_name", "welcome", "notice", "contact", "answer_mode",
-            "idea_enabled", "idea_daily_limit")
+            "idea_enabled", "idea_daily_limit", "idea_notice")
 
 
 @app.get("/api/admin/settings", dependencies=[Depends(require_admin)])
@@ -445,8 +467,6 @@ async def get_settings(request: Request):
         "openai_key_set": bool(key),
         "openai_key_hint": (key[:7] + "…" + key[-4:]) if len(key) > 12 else "",
         "uses_ai": chat.use_ai(),
-        "idea_key_set": bool(idea.api_key()),
-        "idea_model": settings.idea_model,
         "idea_used_today": idea.used_today(),
     }
 
@@ -458,7 +478,7 @@ async def save_settings(payload: dict):
         vals.pop("answer_mode")
     if "idea_daily_limit" in vals:
         try:
-            vals["idea_daily_limit"] = max(0, min(5000, int(vals["idea_daily_limit"])))
+            vals["idea_daily_limit"] = max(0, min(1000, int(vals["idea_daily_limit"])))
         except (TypeError, ValueError):
             vals.pop("idea_daily_limit")
     if vals:
@@ -475,13 +495,41 @@ async def set_openai_key(payload: dict):
     return await openai_api.check_key() if key else {"ok": True, "detail": "키를 지웠습니다"}
 
 
-@app.post("/api/admin/idea-key", dependencies=[Depends(require_admin)])
-async def set_idea_key(payload: dict):
-    key = str(payload.get("key", "")).strip()
-    if key and not key.startswith("sk-"):
-        raise HTTPException(400, "OpenAI API 키는 sk- 로 시작합니다.")
-    store.secrets_update({"idea_api_key": key})
-    return await idea.check_key() if key else {"ok": True, "detail": "키를 지웠습니다"}
+# ====================================================================== 관리 — AI 심층진단
+@app.get("/api/admin/ideas", dependencies=[Depends(require_admin)])
+def ideas():
+    return idea.admin_list()
+
+
+@app.get("/api/admin/ideas/prompt", dependencies=[Depends(require_admin)])
+def ideas_prompt():
+    return idea.review_prompt()
+
+
+@app.post("/api/admin/ideas/import", dependencies=[Depends(require_admin)])
+def ideas_import(payload: dict):
+    return idea.import_results(payload.get("text"))
+
+
+@app.post("/api/admin/ideas/publish", dependencies=[Depends(require_admin)])
+def ideas_publish(payload: dict):
+    ids = payload.get("ids")
+    return idea.publish(ids if isinstance(ids, list) else [])
+
+
+@app.post("/api/admin/ideas/{rid}", dependencies=[Depends(require_admin)])
+def ideas_save(rid: str, payload: dict):
+    return idea.save_result(rid, payload)
+
+
+@app.post("/api/admin/ideas/{rid}/wait", dependencies=[Depends(require_admin)])
+def ideas_wait(rid: str):
+    return idea.back_to_wait(rid)
+
+
+@app.delete("/api/admin/ideas/{rid}", dependencies=[Depends(require_admin)])
+def ideas_delete(rid: str):
+    return idea.admin_delete(rid)
 
 
 @app.post("/api/admin/password", dependencies=[Depends(require_admin)])

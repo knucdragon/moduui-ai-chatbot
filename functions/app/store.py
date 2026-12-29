@@ -9,7 +9,10 @@ Firestore 구조
 - conversations/{id} 상담 대화
 - auth_fail/{ip}    본인 확인 실패 기록(잠금용)
 - stats/{날짜}       일별 접속·질문 수
-- idea_usage/{날짜}  아이디어 진단 건수(본문은 저장하지 않음)
+- idea_reviews/{id}  심층진단 접수 글과 검토 결과(90일 뒤 자동 삭제)
+- idea_people/{닉네임 해시}  심층진단 닉네임과 비밀번호 해시
+- idea_fail/{닉네임 해시-시간대}  비밀번호 오류 횟수(잠금용)
+- idea_usage/{날짜}  심층진단 접수 건수
 """
 from __future__ import annotations
 
@@ -74,6 +77,14 @@ class MemoryStore:
         doc_id = uuid.uuid4().hex[:20]
         self.set(col, doc_id, data)
         return doc_id
+
+    def create(self, col: str, doc_id: str, data: dict) -> bool:
+        """같은 이름의 문서가 없을 때만 만듦."""
+        with self._lock:
+            if doc_id in self._col(col):
+                return False
+            self.set(col, doc_id, data)
+            return True
 
     def delete(self, col: str, doc_id: str) -> None:
         with self._lock:
@@ -143,6 +154,15 @@ class FirestoreStore:
         ref = self.db.collection(col).document()
         ref.set(data)
         return ref.id
+
+    def create(self, col: str, doc_id: str, data: dict) -> bool:
+        from google.api_core.exceptions import AlreadyExists
+
+        try:
+            self.db.collection(col).document(doc_id).create(data)
+            return True
+        except AlreadyExists:
+            return False
 
     def delete(self, col: str, doc_id: str) -> None:
         self.db.collection(col).document(doc_id).delete()
@@ -239,8 +259,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "answer_mode": "auto",  # auto: OpenAI 키가 있으면 AI, 없거나 실패하면 조문 안내 / guide: 조문 안내만
     "contact": "영남대학교기술지주 기술사업팀 053-810-4325, 053-810-4326",
     "kb_version": 0,
-    "idea_enabled": True,  # 아이디어 진단 운영 여부
-    "idea_daily_limit": 200,  # 아이디어 진단 하루 총 건수(비용 상한)
+    "idea_enabled": True,  # AI 심층진단 접수 여부
+    "idea_daily_limit": 50,  # AI 심층진단 하루 최대 접수 건수
+    "idea_notice": "접수한 순서대로 검토해요. 결과가 등록되면 이 화면에서 확인할 수 있어요.",
 }
 
 _cache: dict[str, tuple[float, Any]] = {}
