@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>모두의 아이디어 진단</title>
+<meta name="claude:search" content="영남대학교기술지주의 모두의 창업 지원 안내 페이지. 창업 아이디어를 입력하면 AI가 우수한 점, 보완할 점, 추가 확인 사항을 안내하고, 멘토기관 선택 순서를 가상 화면으로 확인할 수 있음. 핵심가치, 평가 기준, 제출 전 확인 사항을 담은 하늘색 스티커풍 홍보 사이트.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<style>
+/* 색 규칙: 산호색(--go)은 '눌러야 하는 곳'에만 씀 */
+@font-face{font-family:Paperlogy;font-weight:800;font-display:swap;src:url(fonts/Paperlogy-8ExtraBold.woff2) format("woff2")}
+@font-face{font-family:Paperlogy;font-weight:700;font-display:swap;src:url(fonts/Paperlogy-7Bold.woff2) format("woff2")}
+@font-face{font-family:Tossface;src:url(fonts/TossFaceFontMac-00.woff2) format("woff2");unicode-range:U+200D,U+FE0F,U+1F440-1F450,U+1F4A8-1F4AB,U+1F64C}
+@font-face{font-family:Tossface;src:url(fonts/TossFaceFontMac-09.woff2) format("woff2");unicode-range:U+200D,U+FE0F,U+23F0,U+260E,U+2709,U+270F,U+1F389,U+1F399,U+1F3AC,U+1F3AF,U+1F3C6,U+1F465,U+1F4A1,U+1F4B0,U+1F4B8,U+1F4C8,U+1F4CA-1F4CD,U+1F4DA,U+1F4DC-1F4DD,U+1F4E6,U+1F4F1,U+1F50E,U+1F6D2,U+1F6E0,U+1F9E9,U+1F9EA}
+/* 글자 크기: --s 보조, --b 본문, --m 항목명, --l 소제목. 15px보다 작은 글자는 쓰지 않음 */
+:root{--s:15px;--b:17px;--m:19px;--l:23px;color-scheme:light;--sky:#94e2f5;--sky2:#d6f4fb;--ink:#153974;--deep:#0f2b5a;--paper:#fff;--sand:#f2ecdf;--go:#d63a24;--mute:#4a6190;--line:#c9d6ea}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html{scroll-behavior:smooth;scroll-padding-top:64px}
+body{margin:0;background:var(--paper);color:var(--ink);font:500 var(--b)/1.5 "Pretendard Variable",Pretendard,sans-serif;word-break:keep-all;overflow-wrap:anywhere;overflow-x:clip}
+h1,h2,h3{font-family:Paperlogy,"Pretendard Variable",sans-serif;font-weight:800;line-height:1.18;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h2{font-size:clamp(31px,4.6vw,46px)}p{margin:0}a{color:inherit}ul,ol{margin:0;padding:0;list-style:none}
+button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+small,li,.msg,.warn p,.safe,.vals p{text-wrap:balance}
+.t{font-family:Tossface;font-weight:400;font-style:normal;line-height:1;letter-spacing:0;display:inline-block;flex:none}
+.band{position:relative;padding:clamp(40px,5.4vw,70px) max(5vw,18px)}.in{max-width:1120px;margin:auto}
+.lead{margin-top:10px;font-size:clamp(18px,1.7vw,20px);color:var(--mute);max-width:38em;text-wrap:balance}
+.go{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:56px;padding:0 28px;border:0;border-radius:18px;background:var(--go);color:#fff;font-weight:800;font-size:21px;text-decoration:none;box-shadow:0 5px 0 #9c2212}
+.go:active{transform:translateY(3px);box-shadow:0 2px 0 #9c2212}.go[disabled]{opacity:.65;cursor:progress}
+.sub{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border:2px solid var(--ink);border-radius:16px;background:#fff;font-weight:700;font-size:var(--b);text-decoration:none}
+.tag{display:inline-block;padding:3px 10px;border-radius:9px;background:var(--sky2);font-size:var(--b);font-weight:700}
+.wave::after{content:"";position:absolute;left:0;right:0;bottom:-15px;height:16px;z-index:1;background:radial-gradient(circle at 20px 0,var(--w) 15.5px,#0000 16px) 0 0/40px 16px repeat-x}
+@media(min-width:861px){:root{--s:16px;--b:18px;--m:20px;--l:25px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<style>
+header{position:sticky;top:0;z-index:20;background:var(--sky);padding:10px max(5vw,18px)}
+header .in{display:flex;align-items:center;gap:18px;min-height:44px}
+header b{font:800 20px/1.2 Paperlogy,sans-serif;margin-right:auto}
+header nav{display:flex;gap:4px}header nav a{padding:10px 12px;border-radius:12px;font-weight:700;font-size:var(--b);text-decoration:none}header nav a:hover{background:#ffffff90}
+@media(max-width:1000px){header nav{display:none}}
+</style>
+<header><div class="in"><b>영남대학교기술지주</b>
+<nav><a href="#idea">아이디어 진단</a><a href="#how">멘토기관 선택</a><a href="#value">핵심가치</a><a href="#program">지원 프로그램</a><a href="#score">평가 기준</a><a href="#check">제출 전 확인</a></nav></div></header>
+
+<style>
+#idea{background:var(--sky);padding-top:clamp(14px,3vw,40px)}
+#idea .in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(24px,4vw,56px);align-items:center}
+#idea h1{font-size:clamp(42px,6.4vw,72px)}#idea .lead{color:var(--ink);font-size:clamp(18px,1.8vw,22px)}
+.jump{display:grid;gap:10px;margin-top:26px}
+.jump a{display:flex;align-items:center;gap:14px;padding:12px 18px;border-radius:18px;background:#ffffffb3;text-decoration:none;font-weight:700;font-size:21px;line-height:1.3}.jump a:hover{background:#fff}.jump .t{font-size:38px}
+.note{position:relative;background:#fff;border-radius:28px;padding:clamp(20px,2.4vw,28px);box-shadow:0 10px 0 #5fc3dc}
+.note::before{content:"";position:absolute;top:-14px;left:50%;width:120px;height:30px;margin-left:-60px;background:#f7d9a8d9;transform:rotate(-3deg);border-radius:3px}
+.note .bulb{position:absolute;top:-34px;right:18px;font-size:76px;transform:rotate(12deg)}
+.note .pen{position:absolute;bottom:-40px;right:-20px;font-size:70px;transform:rotate(8deg)}
+.note label{font:800 27px/1.25 Paperlogy,sans-serif}
+textarea{display:block;width:100%;min-height:158px;margin-top:12px;padding:14px 16px;border:2px solid var(--line);border-radius:18px;background:#fbfdff;color:var(--ink);font:500 19px/1.55 "Pretendard Variable",Pretendard,sans-serif;resize:vertical}
+textarea::placeholder{color:#586c95}textarea:focus{outline:0;border-color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.row small{font-size:var(--s);color:var(--mute)}#cnt{margin-left:auto}
+.ex{padding:6px 12px;min-height:44px;border:0;border-radius:12px;background:var(--sky2);font-size:var(--b);font-weight:700}
+.note .go{width:100%;margin-top:14px;min-height:60px;font-size:23px}.note .safe{margin-top:16px;padding-right:44px;font-size:var(--s);line-height:1.5;color:var(--mute)}
+@media(max-width:860px){.note .pen,.note .bulb{font-size:56px}.note .pen{right:-8px;bottom:-34px}#idea .in{display:flex;flex-direction:column;align-items:stretch;gap:0}#idea .in>div:first-child{display:contents}#idea .lead{margin:6px 0 32px}.note{order:2}.note textarea{min-height:118px}.jump{order:3;margin-top:42px;grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.jump{grid-template-columns:minmax(0,1fr);gap:8px}.jump a{padding:9px 16px;font-size:19px}.jump .t{font-size:32px}.row small:first-child{flex:1 0 60%}#cnt{order:1}.ex{order:2;padding:6px 10px}}
+</style>
+<section class="band wave" id="idea" style="--w:var(--sky)"><div class="in">
+<div>
+<h1>모두의 아이디어 진단</h1>
+<p class="lead">구상 중인 창업 아이디어를 입력해 주세요. 우수한 점과 보완할 점을 안내해 드려요.</p>
+<div class="jump">
+<a href="#how"><i class="t">👆</i>멘토기관 선택 방법</a>
+<a href="#score"><i class="t">🎯</i>평가 기준</a>
+<a href="#check"><i class="t">📋</i>제출 전 확인 사항</a>
+</div>
+</div>
+<form class="note" id="f">
+<i class="t bulb" aria-hidden="true">💡</i>
+<i class="t pen" aria-hidden="true">✏️</i>
+<label for="txt">창업 아이디어 입력</label>
+<textarea id="txt" maxlength="600" placeholder="대상 고객, 해결하려는 문제, 해결 방법을 적어 주세요."></textarea>
+<div class="row"><small>작성 예시</small><button type="button" class="ex" data-x="0">분식집 주문</button><button type="button" class="ex" data-x="1">복약 알림</button><button type="button" class="ex" data-x="2">수확 로봇</button><small id="cnt">0 / 600</small></div>
+<button class="go" id="run">AI 진단 시작</button>
+<p class="safe">이름, 연락처, 학교명 등 개인정보는 입력하지 마세요. 특허 출원을 준비 중인 핵심 기술은 제외하고 적어 주세요.</p>
+</form>
+</div></section>
+
+<style>
+.one{margin-top:12px}.one h2{font-size:clamp(27px,3.4vw,38px)}
+.gauge{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:22px 0 18px}
+.gauge li{display:grid;justify-items:center;gap:6px;padding:14px 8px;border-radius:18px;background:var(--sand);font-size:var(--b);line-height:1.3}.gauge b{font-size:var(--m)}
+.dots{display:flex;gap:6px}.dots i{width:19px;height:19px;border-radius:50%;background:#fff;border:2px solid var(--ink)}.dots .on{background:var(--ink)}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.cards section{padding:20px 22px 22px;border-radius:24px;background:var(--sky2)}.cards section:nth-child(2){background:var(--sand)}.cards section:nth-child(3){background:#fff;box-shadow:inset 0 0 0 2px var(--line)}
+.cards h3{display:flex;align-items:center;gap:10px;font-size:var(--l)}.cards h3 .t{font-size:38px}
+.cards li{position:relative;margin-top:10px;padding-left:17px}.cards li::before{content:"";position:absolute;left:1px;top:.6em;width:7px;height:7px;border-radius:50%;background:var(--ink)}
+.cards .we{grid-column:1/-1;background:var(--ink);color:#fff;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 40px;align-items:center}.we h3{font-size:clamp(25px,2.7vw,32px)}.we h3 .t{font-size:58px}.we li::before{background:var(--sky)}.we li:first-child{margin-top:0}
+.act{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}.act small{font-size:var(--s);line-height:1.5;color:var(--mute);flex:1 1 300px}
+.wait{color:var(--mute)}.wait::before{display:none!important}
+@media(max-width:1000px){.cards{grid-template-columns:minmax(0,1fr);gap:12px}}
+@media(max-width:860px){.cards section{padding:16px 18px 18px}.cards .we{grid-template-columns:minmax(0,1fr);gap:12px}.we h3 .t{font-size:50px}}
+@media(max-width:600px){.gauge{grid-template-columns:minmax(0,1fr);gap:0;padding:4px 18px;border-radius:20px;background:var(--sand)}.gauge li{grid-template-columns:minmax(0,1fr) auto 76px;align-items:center;justify-items:start;gap:14px;padding:9px 0;background:none}.gauge li+li{border-top:2px solid #fff;border-radius:0}.gauge li>span:last-child{justify-self:end}}
+</style>
+<section class="band wave" id="out" style="--w:#fff" aria-live="polite"><div class="in">
+<span class="tag" id="kind">진단 예시</span>
+<div class="one"><h2 id="sum"></h2></div>
+<ul class="gauge" id="gg"></ul>
+<div class="cards">
+<section><h3><i class="t">👍</i>우수한 점</h3><ul id="good"></ul></section>
+<section><h3><i class="t">🧩</i>보완할 점</h3><ul id="fix"></ul></section>
+<section><h3><i class="t">🔎</i>추가 확인 사항</h3><ul id="look"></ul></section>
+<section class="we"><h3><i class="t">🙌</i>영남대학교기술지주 지원 내용</h3><ul id="we"></ul></section>
+</div>
+<div class="act"><button class="sub" id="copy" type="button">결과 복사</button><small id="by">AI가 작성한 참고 의견이에요. 실제 평가 결과와는 관련이 없어요.</small></div>
+</div></section>
+
+<style>
+#how{background:var(--deep);color:#fff}#how .lead{color:#d5e3f8}
+.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(20px,3vw,40px);margin-top:26px}
+.pick{display:grid;gap:12px}
+.pick button{position:relative;display:flex;flex-direction:column;justify-content:center;gap:2px;width:100%;text-align:left;padding:14px 92px 14px 22px;border:3px solid transparent;border-radius:24px;background:#ffffff1a;color:#fff}
+.pick small{font-size:var(--m);font-weight:600;color:#d5e3f8}.pick b{font:800 clamp(27px,3.1vw,38px)/1.18 Paperlogy,sans-serif;letter-spacing:-.02em}
+.pick .t{position:absolute;right:20px;top:50%;margin-top:-30px;font-size:60px}.pick .on{background:var(--sky);color:var(--ink)}.pick .on small{color:var(--ink)}
+.win{display:flex;flex-direction:column;background:#fff;color:#1d2433;border-radius:24px;overflow:hidden;box-shadow:0 10px 0 #081a3a}
+.bar{display:flex;align-items:center;gap:6px;padding:10px 16px;background:#e8edf5;font-size:var(--s);font-weight:600;color:#44506a}.bar i{width:11px;height:11px;border-radius:50%;background:#b5c0d3}.bar span{margin-left:auto}
+.scr{flex:1;min-height:420px;padding:16px 18px 18px;display:flex;flex-direction:column;gap:10px}
+.scr h4{margin:2px 0;font-size:var(--l);line-height:1.3;font-weight:800}.fill{flex:1;display:flex;flex-direction:column;gap:10px}.fill>*{flex:1}
+.stp{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;font-size:var(--s);font-weight:700;text-align:center;color:#5b667f}.stp span{padding-top:5px;border-top:4px solid #dfe5ef}.stp .on{border-color:#1d2433;color:#1d2433}
+.opt{position:relative;padding:10px 16px;min-height:48px;border:2px solid #d5dcea;border-radius:14px;background:#fff;text-align:left;font-weight:700;font-size:var(--m);line-height:1.35;color:#1d2433}.opt small{display:block;margin-top:2px;font-weight:500;font-size:var(--b);color:#55607a}
+.reg{flex:1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.reg .opt{padding:0;text-align:center}
+.home{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border-radius:16px;background:#eaf0fa;font-size:var(--m);font-weight:700;color:#44506a}.home .t{font-size:88px}
+.etc{display:flex;align-items:center;color:#7a859c;font-weight:600}.fld{display:flex;align-items:center;padding:8px 16px;border-radius:14px;background:#eef2f9;font-size:var(--m);font-weight:600;color:#44506a}
+.top{display:flex;align-items:center;justify-content:space-between;font-size:var(--l);font-weight:800}
+.hit{border-color:var(--go);background:var(--go);color:#fff;animation:pul 1.4s infinite}.hit small{color:#fff}
+.hit::after{content:"👆";font:400 38px/1 Tossface;position:absolute;right:-12px;bottom:-27px;z-index:2;animation:tap 1.4s infinite;pointer-events:none}
+@keyframes pul{0%{box-shadow:0 0 0 0 #d63a2480}80%,100%{box-shadow:0 0 0 14px #d63a2400}}@keyframes tap{50%{transform:translateY(7px)}}
+.msg{padding:11px 14px;border-radius:14px;background:#fff3d6;color:#1d2433;font-size:var(--b);font-weight:600;line-height:1.45}
+.warn{margin-top:24px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 16px;align-items:center;padding:16px 22px 18px;border-radius:24px;background:#fff;color:var(--ink)}.warn .t{font-size:54px;grid-row:1/3}.warn b{font:800 var(--l)/1.3 Paperlogy,sans-serif}.warn p{margin-top:4px}
+#how .act a{border-color:#fff}#how .act small{color:#d5e3f8}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}.pick{gap:9px}.pick button{padding-block:10px}.warn>div{display:contents}.warn .t{font-size:40px;grid-row:1}.warn p{grid-column:1/-1;margin-top:8px}.warn{padding:14px 18px 16px;gap:0 10px}}
+@media(max-width:600px){.reg{grid-template-columns:repeat(4,minmax(0,1fr))}.scr{padding:14px}}
+</style>
+<section class="band wave" id="how" style="--w:var(--deep)"><div class="in">
+<h2>신청 시 세&nbsp;항목을 확인해&nbsp;주세요</h2>
+<p class="lead">영남대학교기술지주를 멘토기관으로 선택하는 순서예요. 가상 화면에서 표시된 버튼을 차례로 눌러 보세요.</p>
+<div class="two">
+<div class="pick" id="pick">
+<button type="button" data-s="1"><small>분야</small><b>일반/기술 분야</b><i class="t">💡</i></button>
+<button type="button" data-s="3"><small>지역</small><b>대구</b><i class="t">📍</i></button>
+<button type="button" data-s="4"><small>멘토기관</small><b>주식회사 영남대학교기술지주</b><i class="t">🏆</i></button>
+</div>
+<div class="win"><div class="bar"><i></i><i></i><i></i><span>가상 화면</span></div><div class="scr" id="scr"></div></div>
+</div>
+<div class="warn"><i class="t">📍</i><div><b>지역은 ‘경북’이 아닌 ‘대구’를 선택해 주세요</b><p>영남대학교기술지주는 경산에 있지만 대구 지역 멘토기관으로 등록되어 있어요. 경북 목록의 ‘영남대학교 창업보육센터’는 다른 기관이에요.</p></div></div>
+<div class="act"><a class="sub" style="color:var(--ink)" target="_blank" rel="noopener" href="https://www.modoo.or.kr/organization/yutc">모두의 창업 누리집에서 기관 정보 보기</a><small>2026년 2차 모집의 신청 순서를 바탕으로 제작한 가상 화면이에요. 다음 모집에서는 화면과 선택 항목이 달라질 수 있어요.</small></div>
+</div></section>
+
+<style>
+#value{padding-inline:0;padding-bottom:0}#value>.in{max-width:none;padding-inline:max(5vw,18px,calc(50vw - 560px))}
+.vals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:24px}
+.vals li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 14px;grid-template-rows:auto 1fr auto;align-items:center;padding:28px clamp(20px,2.4vw,36px) 30px;background:var(--sky)}.vals li:nth-child(2){background:var(--sand)}.vals li:nth-child(3){background:var(--ink);color:#fff}
+.vals .t{font-size:72px}.vals h3{font-size:clamp(28px,2.9vw,36px)}.vals p{grid-column:1/-1;align-self:start;font-size:var(--m);line-height:1.5}
+.vals div{grid-column:1/-1;display:flex;flex-direction:column;gap:2px}.vals strong{font:800 50px/1.1 Paperlogy,sans-serif;letter-spacing:-.02em}.vals span{font-weight:700;font-size:var(--m)}
+@media(max-width:860px){.vals{grid-template-columns:minmax(0,1fr)}.vals li{padding:20px max(5vw,18px) 22px;gap:6px 12px}.vals div{flex-flow:row wrap;align-items:baseline;gap:2px 12px}.vals .t{font-size:58px}.vals strong{font-size:42px}}
+</style>
+<section class="band" id="value"><div class="in"><h2>영남대학교기술지주의 핵심가치</h2></div>
+<ul class="vals">
+<li><i class="t">🧪</i><h3>대학 기술 연계</h3><p>영남대학교 연구자의 자문과 분석장비를 활용해 기술을 검증하고 시제품 제작을 지원해요.</p><div><strong>4개 분야</strong><span>영남대학교 전략기술</span></div></li>
+<li><i class="t">💪</i><h3>재도전 지원</h3><p>선정되지 않은 도전자에게도 보완할 점을 안내하고, 다음 지원을 준비하도록 도와드려요.</p><div><strong>44명</strong><span>분야별 책임멘토</span></div></li>
+<li><i class="t">💰</i><h3>투자 연계</h3><p>우수한 팀에는 직접·간접 투자를 검토하고, 투자 유치에 필요한 발표 준비를 지원해요.</p><div><strong>14개사</strong><span>직접 투자로 설립한 자회사</span></div></li>
+</ul></section>
+
+<style>
+#program{background:var(--sky2)}
+.prg{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:22px}
+.prg li{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:18px 8px 16px;border-radius:22px;background:#fff;text-align:center;font-size:var(--m);font-weight:700;line-height:1.3}.prg .t{font-size:58px}
+@media(max-width:1000px){.prg{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:600px){.prg{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.prg li{padding:13px 4px 11px;gap:7px;font-size:var(--b)}.prg .t{font-size:46px}}
+</style>
+<section class="band wave" id="program" style="--w:var(--sky2)"><div class="in">
+<h2>지원 프로그램</h2>
+<p class="lead">아이디어 구체화부터 투자 유치까지 필요한 지원을 연계해요. 세부 내용은 선정된 분께 안내해 드려요.</p>
+<ul class="prg">
+<li><i class="t">📝</i>사전 컨설팅</li>
+<li><i class="t">👥</i>책임멘토링</li>
+<li><i class="t">📚</i>창업 교육</li>
+<li><i class="t">📊</i>사업모델 컨설팅</li>
+<li><i class="t">🧪</i>기술 자문</li>
+<li><i class="t">🛠️</i>시제품 제작 지원</li>
+<li><i class="t">🛒</i>시장 검증 지원</li>
+<li><i class="t">📜</i>특허 출원 컨설팅</li>
+<li><i class="t">📈</i>IR 지원</li>
+<li><i class="t">🎬</i>홍보 동영상 제작</li>
+<li><i class="t">🎙️</i>모의 투자설명회</li>
+<li><i class="t">💪</i>재도전 지원</li>
+</ul>
+</div></section>
+
+<style>
+#score .lead{margin-bottom:20px}
+.grp{display:flex;gap:10px;margin-top:10px}
+.grp h3{flex:0 0 104px;display:flex;flex-direction:column;justify-content:center;font-size:var(--l)}.grp h3 b{font-size:44px;line-height:1.05}
+.grp div{flex:1 1 0;padding:14px 13px 16px 15px;border-radius:20px;background:var(--sky)}.grp:nth-of-type(2) div{background:var(--sky2)}.grp:nth-of-type(3) div{background:var(--sand)}
+.grp div b{display:block;font-size:var(--m);line-height:1.3;letter-spacing:-.03em}.grp small{display:block;margin-top:5px;font-size:var(--b);line-height:1.45}
+.h3{font-size:clamp(26px,3vw,34px);margin-top:44px}
+.want{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}.want li{display:flex;align-items:center;gap:16px;padding:14px 20px;border-radius:22px;box-shadow:inset 0 0 0 2px var(--line);font-size:var(--m);font-weight:600;line-height:1.4}.want .t{font-size:48px}
+@media(max-width:1000px){.grp{flex-direction:column;gap:8px;margin-top:20px}.grp h3{flex:none;flex-direction:row;justify-content:flex-start;align-items:baseline;gap:10px}.grp h3 b{font-size:38px}.grp div{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:14px;align-items:center;padding:12px 18px}.grp small{margin:0}}
+@media(max-width:600px){.grp div{display:block;padding:11px 16px 13px;border-radius:18px}.grp small{margin-top:2px}.want{grid-template-columns:minmax(0,1fr);gap:8px}.want li{padding:11px 16px;gap:14px}.want .t{font-size:40px}}
+</style>
+<section class="band wave" id="score" style="--w:#fff"><div class="in">
+<h2>2라운드 진출 평가 기준</h2>
+<p class="lead">10개 항목을 각 10점, 총 100점으로 평가해요. 2026년 2차 모집에 적용한 기준이에요.</p>
+<div class="grp"><h3>우수성<b>40점</b></h3><div><b>기술·서비스 차별성</b><small>기존 제품이나 서비스와 다른 점을 설명해야 해요.</small></div><div><b>목표시장·수익모델 타당성</b><small>누가 구매하고 어떻게 수익을 얻는지 제시해야 해요.</small></div><div><b>2라운드 사업화 실현 가능성</b><small>2라운드 기간 안에 추진할 수 있는 계획을 세워 주세요.</small></div><div><b>창업자 역량·팀 구성 계획</b><small>사업에 필요한 경험과 인력 확보 계획을 적어 주세요.</small></div></div>
+<div class="grp"><h3>성장성<b>30점</b></h3><div><b>고객·시장 검증 진척도</b><small>고객을 직접 만나 의견을 확인해야 해요.</small></div><div><b>사업모델 고도화 수준</b><small>처음 계획보다 개선된 내용을 보여 주세요.</small></div><div><b>사업화자금 활용 계획</b><small>지원금의 용도와 집행 계획을 수립해야 해요.</small></div></div>
+<div class="grp"><h3>성실성<b>30점</b></h3><div><b>멘토링 수행 실적</b><small>책임멘토와 꾸준히 상담한 실적을 평가해요.</small></div><div><b>멘토링 성실성·충실성</b><small>질문을 미리 준비하고 상담에 성실하게 참여해 주세요.</small></div><div><b>아이디어 고도화 과정 적절성</b><small>멘토의 의견을 반영해 아이디어를 보완해야 해요.</small></div></div>
+<h3 class="h3">도전자 선발 기준</h3>
+<ul class="want">
+<li><i class="t">📦</i>아이디어를 고객이 찾는 제품으로 만들고자 하는 분</li>
+<li><i class="t">✏️</i>고객의 문제와 시장 수요가 분명한 아이디어를 꾸준히 발전시킬 분</li>
+<li><i class="t">💡</i>지역 청년, 대학생, 대학원생 등 기술 창업에 도전하는 누구나</li>
+<li><i class="t">🛠️</i>AI, 첨단바이오, 반도체·디스플레이, 첨단모빌리티 또는 대구·경북 특화산업과 연계된 아이템</li>
+</ul>
+</div></section>
+
+<style>
+#check{background:var(--sky2)}
+.ck{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
+.ck label{display:flex;gap:14px;align-items:center;height:100%;padding:13px 18px 14px;border-radius:20px;background:#fff;cursor:pointer}.ck b{display:block;font-size:var(--m);line-height:1.35}.ck small{display:block;margin-top:2px;font-size:var(--b);color:var(--mute);line-height:1.45}
+.ck input{flex:none;appearance:none;width:32px;height:32px;margin:0;border:3px solid var(--ink);border-radius:10px;display:grid;place-items:center;cursor:pointer}.ck input:checked{background:var(--ink)}.ck input:checked::after{content:"";width:8px;height:14px;margin-top:-4px;border:solid #fff;border-width:0 4px 4px 0;transform:rotate(45deg)}
+.prog{display:flex;align-items:center;gap:16px;margin-top:16px;font:800 24px Paperlogy,sans-serif}.prog div{flex:1;height:18px;border-radius:9px;background:#fff;overflow:hidden}.prog i{display:block;height:100%;width:0;border-radius:9px;background:var(--ink);transition:width .25s}
+@media(max-width:760px){.ck{grid-template-columns:minmax(0,1fr);gap:8px}.ck label{padding:11px 16px 12px}}
+footer{background:var(--deep);color:#fff;padding:44px max(5vw,18px) 98px}footer .in{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 24px}footer h2{font-size:27px}footer p{font-size:var(--b);color:#d5e3f8;margin-top:4px}footer .c{font-size:var(--s);grid-column:1/-1;margin:0}
+@media(max-width:760px){footer .in{grid-template-columns:minmax(0,1fr)}}
+.dock{position:fixed;inset:auto 0 0;z-index:30;background:#fff;box-shadow:0 -4px 20px #15397430;padding:8px max(5vw,18px)}
+.dock .in{display:flex;align-items:center;gap:12px}.dock p{margin-right:auto;font-size:var(--s);line-height:1.3;color:var(--mute)}.dock b{display:block;font:800 21px/1.25 Paperlogy,sans-serif;color:var(--ink)}.dock .sub{flex:none}
+@media(max-width:860px){.dock.off{display:none}}@media(max-width:560px){.dock b{font-size:17px}.dock .sub{padding:0 12px}}
+#toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);z-index:40;max-width:calc(100% - 36px);width:max-content;padding:13px 20px;border-radius:16px;background:var(--ink);color:#fff;font-weight:700;font-size:var(--b);box-shadow:0 6px 24px #0f2b5a55}#toast[hidden]{display:none}
+</style>
+<section class="band wave" id="check" style="--w:var(--sky2)"><div class="in">
+<h2>제출 전 확인 사항</h2>
+<div class="prog" role="status"><span id="pn">0 / 8</span><div><i id="pb"></i></div></div>
+<ul class="ck" id="ck"></ul>
+<div class="act"><a class="go" target="_blank" rel="noopener" href="https://www.modoo.or.kr/">모두의 창업 누리집 바로가기</a><small>지원서는 누리집 오른쪽 위의 ‘도전하기’ 버튼을 눌러 작성해요. 신청 자격과 접수 기간은 모집 공고에서 확인해 주세요.</small></div>
+</div></section>
+<footer><div class="in">
+<div><h2>주식회사 영남대학교기술지주</h2><p>경북 경산시 대학로 280 CRC 306호</p></div>
+<div><h2>문의</h2><p>전화 053-810-4325, 053-810-4326<br>이메일 yutechholdings@gmail.com</p></div>
+<p class="c">글꼴: 프리텐다드, 페이퍼로지, 토스페이스(© Viva Republica)</p>
+</div></footer>
+<div class="dock off" id="dock"><div class="in"><p>신청 시 선택할 지역과 기관<b>대구, 주식회사 영남대학교기술지주</b></p><button class="sub" id="nm" type="button">기관명 복사</button></div></div>
+<div id="toast" role="status" hidden></div>
+
+<script>{
+const $=i=>document.getElementById(i),ORG='주식회사 영남대학교기술지주';
+const mem=(s,k,v)=>{try{if(v===undefined)return s().getItem(k);s().setItem(k,v)}catch{return null}};
+const ses=()=>sessionStorage,loc=()=>localStorage;
+let tt;const toast=m=>{const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,3600)};
+const clip=async(s,ok)=>{try{await navigator.clipboard.writeText(s);toast(ok);return true}catch{toast('복사하지 못했어요. 내용을 선택해 직접 복사해 주세요.');return false}};
+
+/* ── 아이디어 진단 ── */
+const EX=['점심시간마다 학교 앞 분식집에 줄이 길어 식사를 거르는 학생이 많아요. 반별로 주문을 모아 미리 결제하고, 정해진 시간에 바로 찾아가는 주문 앱을 만들고자 해요.',
+'혼자 사시는 어르신은 약 드실 시간을 자주 잊으세요. 약통을 열면 가족에게 알림이 가고, 하루 동안 열지 않으면 전화로 확인해 주는 약통을 만들고자 해요.',
+'경북 지역 과수원은 수확철마다 일손이 부족해요. 익은 사과를 색으로 구별하여 상자에 담는 소형 로봇을 만들고, 이를 농가에 빌려주는 사업을 구상하고 있어요.'];
+const SAMPLE={sum:'해결하려는 문제가 분명해요. 가게가 참여할 이유를 보완해 주세요.',g:[3,2,2,1,2],
+good:['점심시간 대기라는 문제와 이를 겪는 고객이 구체적으로 드러나요.','주문을 한꺼번에 받으면 가게도 조리 시간을 줄일 수 있어요.'],
+fix:['가게가 얻는 이익을 제시해야 해요. 점심 매출이 얼마나 늘어날지 적어 주세요.','비용을 부담할 대상을 정해야 해요. 가게 수수료와 학생 이용료를 비교해 보세요.'],
+look:['학생 20명에게 대기 시간 때문에 식사를 거른 횟수를 물어보세요.','배달앱의 포장 주문을 직접 이용해 보고 차이점을 정리해 보세요.'],
+we:['책임멘토링: 학생과 가게에 물어볼 질문을 정리해요.','사업모델 컨설팅: 비용을 낼 대상과 수익 구조를 정해요.','시장 검증 지원: 가게 한 곳에서 시범 운영을 준비해요.']};
+const GN=['문제 인식','목표 고객','차별성','수익성','실현 가능성'],GL=['','보완 필요','보통','우수'];
+let last=SAMPLE;
+function draw(o,busy){
+ $('sum').textContent=o.sum||(busy?'아이디어를 검토하고 있어요':'');
+ $('gg').innerHTML=GN.map((n,i)=>{const v=o.g[i]||0;return `<li><b>${n}</b><span class="dots" aria-hidden="true">${[1,2,3].map(d=>`<i class="${d<=v?'on':''}"></i>`).join('')}</span><span>${v?GL[v]:busy?'검토 중':'-'}</span></li>`}).join('');
+ for(const k of['good','fix','look','we']){const u=$(k);u.textContent='';const L=o[k]||[];
+  if(!L.length&&busy){const l=document.createElement('li');l.className='wait';l.textContent='작성하고 있어요';u.append(l)}
+  for(const s of L){const l=document.createElement('li');l.textContent=s;u.append(l)}
+  u.closest('section').hidden=!L.length&&!busy}
+ $('gg').hidden=!busy&&!o.g.some(Boolean)}
+/* AI를 쓸 수 없는 곳에서는 글에 든 낱말만 확인함 */
+function basic(i){
+ const has=r=>r.test(i),P=has(/불편|문제|힘들|어렵|오래|기다|놓치|부족|비싸|몰라|모르|잊|줄이|위험|귀찮|굶/),W=has(/학생|친구|부모|할머니|할아버지|어르신|직장인|사장|엄마|아빠|아이|청년|환자|고객|사용자|사람|운전자|농가|기업|업체|소상공인|자취|여행/),
+ R=has(/기존|보다|달리|경쟁|처음|유일|차별/),M=has(/\d+\s*(원|만원)|요금|수수료|구독|판매|광고|결제|대여|빌려|수익/),H=has(/앱|서비스|플랫폼|기기|장치|로봇|센서|AI|인공지능|사이트|제품|키트|시스템|통을/),N=has(/\d/);
+ const y=[],n=[],a=(c,g,b)=>(c?y:n).push(c?g:b);
+ a(P,'해결하려는 문제가 적혀 있어요.','고객이 겪는 문제를 실제 상황을 들어 적어 주세요.');a(W,'대상 고객이 적혀 있어요.','제품이나 서비스를 이용할 고객을 적어 주세요.');
+ a(H,'만들려는 제품이나 서비스가 적혀 있어요.','만들려는 제품이나 서비스를 구체적으로 적어 주세요.');a(R,'기존 방법과 비교한 내용이 있어요.','현재 쓰이는 방법과 다른 점을 적어 주세요.');a(M,'비용이나 수익에 관한 내용이 있어요.','고객이 지불할 금액과 수익을 얻는 방법을 적어 주세요.');
+ return{sum:y.length>3?'필요한 항목이 대부분 포함되어 있어요. 근거 자료를 보완해 주세요.':'아직 작성하지 않은 항목이 있어요. 보완할 점을 확인해 주세요.',g:[P?(N?3:2):1,W?2:1,R?2:1,M?2:1,H?2:1],
+ good:y.length?y:['항목별 내용을 추가하시면 다시 확인해 드려요.'],fix:n.length?n:['직접 조사한 숫자나 경험한 사례를 추가해 주세요.'],
+ look:['같은 문제를 겪는 사람 5명에게 현재 해결 방법을 물어보세요.','비슷한 제품이나 서비스 3개를 직접 이용해 보세요.'],
+ we:['책임멘토링: 부족한 항목을 함께 보완해요.','사업모델 컨설팅: 고객과 수익 구조를 구체화해요.','시제품 제작 지원: 아이디어를 제품으로 만들어 확인해요.']}}
+const count=()=>{$('cnt').textContent=$('txt').value.length+' / 600';mem(ses,'yu-idea',$('txt').value)};
+const NOTE='AI가 작성한 참고 의견이에요. 실제 평가 결과와는 관련이 없어요.';
+function show(o,kind,by){last=o;draw(o);$('kind').textContent=kind;$('by').textContent=by}
+/* 진단은 관리자 서버(/api/idea)가 관리자 AI 키로 처리함. 방문자의 AI 계정은 쓰지 않음 */
+$('f').addEventListener('submit',async e=>{e.preventDefault();
+ const i=$('txt').value.trim();if(i.length<20){toast('아이디어를 20자 이상 입력해 주세요.');$('txt').focus();return}
+ const b=$('run');$('toast').hidden=true;b.disabled=true;b.textContent='검토하고 있어요';$('kind').textContent='진단 결과';$('by').textContent='답변을 작성하는 데 20초쯤 걸려요.';draw({g:[]},true);$('out').scrollIntoView();
+ const plain=m=>show(basic(i),'기본 점검 결과',m+' 입력하신 글에 필요한 항목이 있는지만 확인했어요.');
+ try{const q=await fetch('/api/idea',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idea:i}),signal:AbortSignal.timeout(58000)}),d=await q.json();
+  if(!q.ok)plain(d.message||'현재 AI를 이용할 수 없어요.');
+  else show({sum:d.summary,g:d.levels,good:d.good,fix:d.fix,look:d.check,we:d.support},'진단 결과',NOTE)}
+ catch{plain('현재 AI 서버에 연결할 수 없어요.')}
+ finally{b.disabled=false;b.textContent='다시 진단하기'}});
+$('f').addEventListener('click',e=>{const x=e.target.dataset?.x;if(x!==undefined){$('txt').value=EX[x];count();$('txt').focus()}});
+$('txt').addEventListener('input',count);
+$('copy').addEventListener('click',()=>{const o=last,l=(h,a)=>h+'\n'+(a||[]).map(x=>'- '+x).join('\n');clip([o.sum,l('우수한 점',o.good),l('보완할 점',o.fix),l('추가 확인 사항',o.look),l('영남대학교기술지주 지원 내용',o.we)].join('\n\n'),'진단 결과를 복사했어요.')});
+$('nm').addEventListener('click',()=>clip(ORG,'기관명을 복사했어요.'));
+
+/* ── 가상 신청 화면 ── */
+const REG='서울 경기 강원 인천 충남 충북 세종 대전 전북 광주 전남 경북 대구 경남 울산 부산 제주'.split(' ');
+const bar=n=>`<div class="stp">${['분야','지원서','지역·기관','제출'].map((x,i)=>`<span class="${i===n?'on':''}">${x}</span>`).join('')}</div>`,msg=m=>`<p class="msg" id="msg">${m}</p>`,etc='<div class="opt etc">다른 멘토기관</div>';
+const SCR=[
+()=>`<div class="top"><span>모두의 창업</span><button type="button" class="opt hit" data-go="1">도전하기</button></div><div class="fill"><div class="home"><i class="t">💡</i>모두의 창업 누리집 첫 화면</div></div>${msg('로그인한 뒤 오른쪽 위의 ‘도전하기’를 눌러 주세요.')}`,
+()=>`${bar(0)}<h4>지원 분야를 선택해 주세요</h4><div class="fill"><button type="button" class="opt hit" data-go="2">일반/기술 분야<small>기술과 혁신적인 발상을 활용한 아이디어</small></button><button type="button" class="opt" data-no="로컬 분야에서는 영남대학교기술지주를 선택할 수 없어요.">로컬 분야<small>지역의 자원과 문화를 활용한 아이디어</small></button></div>${msg('아이디어 하나로 두 분야에 동시에 지원할 수 없어요.')}`,
+()=>`${bar(1)}<h4>지원서를 작성해 주세요</h4><div class="fill">${['아이디어 한 줄 소개','아이디어 배경','차별점과 문제 해결'].map(x=>`<div class="fld">${x}</div>`).join('')}<button type="button" class="opt hit" style="text-align:center" data-go="3">다음</button></div>${msg('앞에서 확인한 진단 결과를 참고해 주세요.')}`,
+()=>`${bar(2)}<h4>지역을 선택해 주세요</h4><div class="reg">${REG.map(r=>`<button type="button" class="opt ${r==='대구'?'hit':''}" ${r==='대구'?'data-go="4"':`data-no="${r==='경북'?'경북의 ‘영남대학교 창업보육센터’는 다른 기관이에요. 대구를 선택해 주세요.':r+' 목록에는 영남대학교기술지주가 없어요. 대구를 선택해 주세요.'}"`}>${r}</button>`).join('')}</div>${msg('소재지는 경산이지만 대구를 선택해야 해요.')}`,
+()=>`${bar(2)}<h4>멘토기관을 선택해 주세요</h4><div class="fill">${etc}<button type="button" class="opt hit" data-go="5">${ORG}<small>대구, 일반/기술, 멘토 44명</small></button>${etc}</div>${msg('기관 목록은 여러 쪽이에요. 보이지 않으면 다음 쪽을 확인해 주세요.')}`,
+()=>`${bar(3)}<div class="fill"><div class="home"><i class="t">🎉</i>선택이 완료되었어요</div></div><div class="opt"><small>지원 분야</small>일반/기술 분야<small>지역과 멘토기관</small>대구, ${ORG}</div><button type="button" class="opt" style="text-align:center" data-go="0">처음부터 다시 보기</button>`];
+let st=0;function go(n,focus){st=n;$('scr').innerHTML=SCR[n]();for(const b of $('pick').children)b.classList.toggle('on',+b.dataset.s===n||n===5);if(focus)$('scr').querySelector('[data-go]')?.focus({preventScroll:true})}
+$('scr').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.no)$('msg').textContent=b.dataset.no;else if(b.dataset.go)go(+b.dataset.go,true)});
+$('pick').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(+b.dataset.s)});
+
+/* ── 제출 전 확인 ── */
+const CK=[['신청 자격','사업자등록이 없거나, 업력 7년 이내로 기존과 다른 업종을 창업하려는 분이 신청할 수 있어요.'],['1인 1회 지원','본인 인증을 거쳐 한 사람이 한 번만 지원할 수 있어요.'],['지원 분야','일반/기술 분야를 선택해 주세요. 로컬 분야에서는 영남대학교기술지주를 선택할 수 없어요.'],['지역과 멘토기관','대구, 주식회사 영남대학교기술지주를 선택했는지 확인해 주세요.'],['한 줄 소개','대상 고객, 해결할 문제, 해결 방법을 한 문장에 담아 주세요.'],['수익 창출 계획','고객이 지불할 금액과 수익을 얻는 방법을 적어 주세요.'],['재도전자 작성 항목','이전 지원 때와 달라진 점을 적으면 가점을 받을 수 있어요.'],['제출 시점','마감 하루 전까지 제출해 주세요. 제출한 지원서는 회수한 뒤에만 수정할 수 있어요.']];
+$('ck').innerHTML=CK.map((c,i)=>`<li><label for="c${i}"><input type="checkbox" id="c${i}"><span><b>${c[0]}</b><small>${c[1]}</small></span></label></li>`).join('');
+const boxes=[...$('ck').querySelectorAll('input')];
+const tally=()=>{const n=boxes.filter(b=>b.checked).length;$('pn').textContent=n===8?'확인 완료':n+' / 8';$('pb').style.width=n/8*100+'%';mem(loc,'yu-check',boxes.map(b=>+b.checked).join(''))};
+$('ck').addEventListener('change',tally);
+
+const see=new IntersectionObserver(([e])=>$('dock').classList.toggle('off',e.isIntersecting),{rootMargin:'-40% 0px 0px'});see.observe($('idea'));
+
+/* ── 처음 화면과 되살리기 ── */
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({t:$('txt').value,c:boxes.map(b=>+b.checked).join(''),st}));
+const start=d=>{$('txt').value=d?.t??mem(ses,'yu-idea')??'';const c=d?.c??mem(loc,'yu-check')??'';boxes.forEach((b,i)=>b.checked=c[i]==='1');go(d?.st||0);draw(SAMPLE);count();tally()};
+hot?.ready?hot.ready(start):start(hot?.data);
+}</script>
+</body>
+</html>

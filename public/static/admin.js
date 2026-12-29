@@ -365,6 +365,13 @@ async function settingsView() {
         <div class="field grow"><label>사업명</label><input id="s_program" class="input" value="${esc(s.program_name)}"></div>
       </div>
     </div>
+    <div class="card">
+      <h2><span class="emoji">💡</span>아이디어 진단 <span class="right">${s.idea_key_set ? '<span class="chip blue">AI 사용 중</span>' : '<span class="chip orange">키 없음</span>'}</span></h2>
+      <div class="row"><div class="grow"><b>AI 진단 운영</b><div class="muted">방문자는 로그인하지 않으며, 비용은 아래 키로만 나감 · 모델 ${esc(s.idea_model)}</div></div><label class="switch"><input type="checkbox" id="i_on" ${s.idea_enabled ? "checked" : ""}><span></span></label></div>
+      <div class="field"><label>하루 최대 건수(오늘 ${esc(String(s.idea_used_today))}건 사용)</label><input id="i_limit" class="input" type="number" min="0" max="5000" value="${esc(String(s.idea_daily_limit))}"></div>
+      <div class="field"><label>아이디어 진단용 OpenAI API 키</label><div class="row"><input id="i_key" class="input grow" type="password" placeholder="sk-로 시작하는 키 붙여넣기" autocomplete="off"><button class="btn sm" id="ideaKeyBtn">저장</button></div>
+      <div class="help">챗봇과 따로 쓰는 키라서, 넣어도 챗봇 답변 방식은 바뀌지 않습니다. 운영 여부와 건수는 아래 저장 버튼을 눌러야 적용됩니다.</div></div>
+    </div>
     <button class="btn block" id="saveBtn" style="margin-bottom:12px">저장</button>
     <div class="card">
       <h2><span class="emoji">🔗</span>정보</h2>
@@ -383,6 +390,7 @@ async function settingsView() {
         chatbot_enabled: $("#s_on").checked, notice: $("#s_notice").value, welcome: $("#s_welcome").value,
         contact: $("#s_contact").value, org_name: $("#s_org").value, program_name: $("#s_program").value,
         answer_mode: (view.querySelector('input[name="s_mode"]:checked') || {}).value || "auto",
+        idea_enabled: $("#i_on").checked, idea_daily_limit: $("#i_limit").value,
       },
     });
     toast("저장했습니다 — 다음 질문부터 적용");
@@ -395,6 +403,15 @@ async function settingsView() {
     if (!key) return toast("키를 붙여넣어 주세요");
     try {
       const r = await api("/api/admin/openai-key", { json: { key } });
+      toast(r.ok ? `연결 확인 완료 — 사용 모델: ${r.detail}` : `저장했지만 확인 실패: ${r.detail}`, 5000);
+      settingsView();
+    } catch (e) { toast("저장 실패: " + e.message, 5000); }
+  };
+  $("#ideaKeyBtn").onclick = async () => {
+    const key = $("#i_key").value.trim();
+    if (!key) return toast("키를 붙여넣어 주세요");
+    try {
+      const r = await api("/api/admin/idea-key", { json: { key } });
       toast(r.ok ? `연결 확인 완료 — 사용 모델: ${r.detail}` : `저장했지만 확인 실패: ${r.detail}`, 5000);
       settingsView();
     } catch (e) { toast("저장 실패: " + e.message, 5000); }

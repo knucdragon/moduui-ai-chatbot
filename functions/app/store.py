@@ -9,6 +9,7 @@ Firestore 구조
 - conversations/{id} 상담 대화
 - auth_fail/{ip}    본인 확인 실패 기록(잠금용)
 - stats/{날짜}       일별 접속·질문 수
+- idea_usage/{날짜}  아이디어 진단 건수(본문은 저장하지 않음)
 """
 from __future__ import annotations
 
@@ -238,6 +239,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "answer_mode": "auto",  # auto: OpenAI 키가 있으면 AI, 없거나 실패하면 조문 안내 / guide: 조문 안내만
     "contact": "영남대학교기술지주 기술사업팀 053-810-4325, 053-810-4326",
     "kb_version": 0,
+    "idea_enabled": True,  # 아이디어 진단 운영 여부
+    "idea_daily_limit": 200,  # 아이디어 진단 하루 총 건수(비용 상한)
 }
 
 _cache: dict[str, tuple[float, Any]] = {}

@@ -39,6 +39,7 @@ class Settings:
     text_model_fallbacks: list[str] = [
         m.strip() for m in _env("TEXT_MODEL_FALLBACKS", "gpt-6-luna,gpt-5.4-mini").split(",") if m.strip()
     ]
+    idea_model: str = _env("IDEA_MODEL", "gpt-6.1-terra")  # 아이디어 진단용
     reasoning_effort: str = _env("REASONING_EFFORT", "low")
     embedding_model: str = _env("EMBEDDING_MODEL", "text-embedding-3-small")
     use_embeddings: bool = _env("USE_EMBEDDINGS", "1").lower() in ("1", "true", "yes", "on")

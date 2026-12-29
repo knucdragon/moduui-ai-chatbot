@@ -25,3 +25,9 @@
 cd functions && pip install -r requirements.txt && cd ..
 STORE=json ADMIN_PASSWORD=test python -m uvicorn app.web:app --app-dir functions --port 8000
 ```
+
+## 아이디어 진단(공개 페이지)
+- 주소: `https://yutech-moduui-chat.web.app/idea` (정식 공개 전까지 검색 제외)
+- 화면 `public/idea.html`, 서버 `functions/app/idea.py`(`POST /api/idea`)
+- 방문자 로그인 없음. 관리자 페이지 설정 → 아이디어 진단에 넣은 OpenAI API 키로만 동작하고, 챗봇 키와 따로 씀
+- 하루 최대 건수(처음 200건), 운영 여부는 관리자 페이지에서 바꿈. 아이디어 본문은 저장하지 않고 건수만 셈

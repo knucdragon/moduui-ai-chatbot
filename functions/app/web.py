@@ -18,7 +18,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from . import chat, knowledge, mentees, openai_api, store
+from . import chat, idea, knowledge, mentees, openai_api, store
 from .config import ROOT_DIR, settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -155,6 +155,18 @@ async def public_config():
     s = store.settings_all()
     return {"org_name": s["org_name"], "program_name": s["program_name"], "enabled": s["chatbot_enabled"], "contact": s["contact"],
             "mode": "ai" if chat.use_ai() else "guide"}
+
+
+# ====================================================================== 아이디어 진단(공개 페이지 /idea)
+@app.post("/api/idea")
+async def idea_api(payload: dict, request: Request):
+    # 다른 웹사이트가 이 주소를 불러 관리자 비용을 쓰지 못하게 함
+    if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+        raise HTTPException(403, "허용되지 않은 요청입니다.")
+    try:
+        return await idea.review(str(payload.get("idea", "")), _ip(request))
+    except idea.IdeaError as e:
+        return JSONResponse({"code": e.code, "message": str(e)}, status_code=e.status)
 
 
 # ====================================================================== 관리자 인증
@@ -418,7 +430,8 @@ async def unanswered():
 
 
 # ====================================================================== 관리 — 설정
-EDITABLE = ("chatbot_enabled", "org_name", "program_name", "welcome", "notice", "contact", "answer_mode")
+EDITABLE = ("chatbot_enabled", "org_name", "program_name", "welcome", "notice", "contact", "answer_mode",
+            "idea_enabled", "idea_daily_limit")
 
 
 @app.get("/api/admin/settings", dependencies=[Depends(require_admin)])
@@ -432,6 +445,9 @@ async def get_settings(request: Request):
         "openai_key_set": bool(key),
         "openai_key_hint": (key[:7] + "…" + key[-4:]) if len(key) > 12 else "",
         "uses_ai": chat.use_ai(),
+        "idea_key_set": bool(idea.api_key()),
+        "idea_model": settings.idea_model,
+        "idea_used_today": idea.used_today(),
     }
 
 
@@ -440,6 +456,11 @@ async def save_settings(payload: dict):
     vals = {k: v for k, v in payload.items() if k in EDITABLE}
     if "answer_mode" in vals and vals["answer_mode"] not in ("auto", "guide"):
         vals.pop("answer_mode")
+    if "idea_daily_limit" in vals:
+        try:
+            vals["idea_daily_limit"] = max(0, min(5000, int(vals["idea_daily_limit"])))
+        except (TypeError, ValueError):
+            vals.pop("idea_daily_limit")
     if vals:
         store.settings_update(vals)
     return {"ok": True}
@@ -452,6 +473,15 @@ async def set_openai_key(payload: dict):
         raise HTTPException(400, "OpenAI API 키는 sk- 로 시작합니다.")
     store.secrets_update({"openai_api_key": key})
     return await openai_api.check_key() if key else {"ok": True, "detail": "키를 지웠습니다"}
+
+
+@app.post("/api/admin/idea-key", dependencies=[Depends(require_admin)])
+async def set_idea_key(payload: dict):
+    key = str(payload.get("key", "")).strip()
+    if key and not key.startswith("sk-"):
+        raise HTTPException(400, "OpenAI API 키는 sk- 로 시작합니다.")
+    store.secrets_update({"idea_api_key": key})
+    return await idea.check_key() if key else {"ok": True, "detail": "키를 지웠습니다"}
 
 
 @app.post("/api/admin/password", dependencies=[Depends(require_admin)])
@@ -481,6 +511,17 @@ if (PUBLIC / "index.html").exists() and not store.running_in_cloud():
     @app.get("/")
     async def _index():
         return FileResponse(PUBLIC / "index.html")
+
+    @app.get("/idea")
+    async def _idea():
+        return FileResponse(PUBLIC / "idea.html")
+
+    @app.get("/fonts/{name}")
+    async def _font(name: str):
+        p = (PUBLIC / "fonts" / name).resolve()
+        if p.parent != (PUBLIC / "fonts").resolve() or not p.exists():
+            raise HTTPException(404)
+        return FileResponse(p)
 
     @app.get("/admin")
     async def _admin():
