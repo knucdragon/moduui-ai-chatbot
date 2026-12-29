@@ -39,9 +39,9 @@ small,li,.msg,.warn p,.safe,.vals p{text-wrap:balance}
 <style>
 header{position:sticky;top:0;z-index:20;background:#fff;box-shadow:0 1px 0 #15397426;padding:10px max(5vw,18px)}
 header .in{display:flex;align-items:center;gap:18px;min-height:44px}
-.brand{display:flex;align-items:center;gap:12px;margin-right:auto;font:800 23px/1 Paperlogy,sans-serif}.brand img{display:block;height:32px;width:auto}.brand span{padding-left:12px;border-left:2px solid var(--line);line-height:32px}
+.brand{flex:none;white-space:nowrap;display:flex;align-items:center;gap:12px;margin-right:auto;font:800 23px/1 Paperlogy,sans-serif}.brand img{display:block;height:32px;width:auto}.brand span{padding-left:12px;border-left:2px solid var(--line);line-height:32px}
 header nav{display:flex;gap:4px}header nav a{padding:10px 12px;border-radius:12px;font-weight:700;font-size:var(--b);text-decoration:none;white-space:nowrap}header nav a:hover{background:var(--sky2)}
-@media(max-width:1000px){header nav{display:none}}
+@media(max-width:1100px){header nav{display:none}}
 </style>
 <header><div class="in"><div class="brand"><img src="img/yu-logo.svg" alt="영남대학교" width="166" height="32"><span>기술지주</span></div>
 <nav><a href="#idea">아이디어 진단</a><a href="#how">멘토기관 선택</a><a href="#value">핵심가치</a><a href="#program">지원 프로그램</a><a href="#score">평가 기준</a><a href="#check">제출 전 확인</a></nav></div></header>
@@ -72,8 +72,8 @@ textarea::placeholder{color:#586c95}textarea:focus{outline:0;border-color:var(--
 .later{display:flex;gap:14px;align-items:center;margin-top:16px;padding:16px 18px;border-radius:18px;background:var(--beige);color:var(--ink)}.later .t{font-size:46px}.later b{font:800 21px/1.35 Paperlogy,sans-serif;letter-spacing:-.02em;text-wrap:balance}
 .fin dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px;margin:12px 0 0;padding:16px 18px;border-radius:18px;background:var(--sky2);font-size:var(--m)}.fin dt{color:var(--mute);font-weight:600}.fin dd{margin:0;font-weight:700}.fin p{margin-top:14px;line-height:1.5}.fin .sub{width:100%;margin-top:10px}
 .note .go{width:100%;margin-top:14px;min-height:60px;font-size:23px}.note .safe{margin-top:16px;padding-right:44px;font-size:var(--s);line-height:1.5;color:var(--mute)}
-@media(max-width:1000px){.quick{display:grid;grid-column:1/-1;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.quick a{padding:10px 8px;border:2px solid #ffffff59;border-radius:14px;font-weight:700;font-size:var(--b);text-align:center;text-decoration:none}}
-@media(min-width:861px) and (max-width:1000px){.row small:first-child{flex:1 0 60%}#cnt{order:1}.ex{order:2;padding:6px 10px}}
+@media(max-width:1100px){.quick{display:grid;grid-column:1/-1;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.quick a{padding:10px 8px;border:2px solid #ffffff59;border-radius:14px;font-weight:700;font-size:var(--b);text-align:center;text-decoration:none}}
+@media(min-width:861px) and (max-width:1100px){.row small:first-child{flex:1 0 60%}#cnt{order:1}.ex{order:2;padding:6px 10px}}
 @media(max-width:860px){.note .pen,.note .bulb{font-size:56px}.note .pen{right:-8px;bottom:-34px}#idea .in{grid-template-columns:minmax(0,1fr);gap:34px}.mode{margin-top:16px;gap:8px}.mode button{padding:9px 16px 10px;border-radius:16px}.mode .t{font-size:34px}.note textarea{min-height:118px}.note h2{padding-right:60px}}
 @media(max-width:600px){.quick{grid-template-columns:repeat(2,minmax(0,1fr))}.mode small{display:none}.mode .t{grid-row:1}.mode b{font-size:20px}.row small:first-child{flex:1 0 60%}#cnt{order:1}.ex{order:2;padding:6px 10px}.who{grid-template-columns:minmax(0,1fr)}.yes details{padding-left:0}}
 </style>
